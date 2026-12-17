@@ -1,5 +1,5 @@
 <!--
-  Dashboard Simple XML - supervision des connexions SSH vers DEBIAN-13-CLI.
+  Dashboard Simple XML - supervision des connexions SSH vers DEBIAN-13-CLI-2.
   A coller dans Splunk : Dashboards > Create New Dashboard > Source.
 
   Piege : dans du XML, les chevrons des groupes nommes (?<nom>...) doivent
@@ -7,13 +7,13 @@
   refusent de s'enregistrer.
 -->
 <dashboard theme="dark">
-  <label>Supervision SSH - DEBIAN-13-CLI</label>
+  <label>Supervision SSH - DEBIAN-13-CLI-2</label>
   <row>
     <panel>
       <title>Sessions SSH acceptees depuis le poste Windows</title>
       <single>
         <search>
-          <query>index=superinfra sourcetype=os_linux host="DEBIAN-13-CLI" sshd Accepted "192.168.0.30" | stats count</query>
+          <query>index=superinfra sourcetype=os_linux host="DEBIAN-13-CLI-2" sshd Accepted "192.168.2.30" | stats count</query>
           <earliest>-24h</earliest>
           <latest>now</latest>
         </search>
@@ -26,7 +26,7 @@
       <title>Echecs d'authentification</title>
       <single>
         <search>
-          <query>index=superinfra sourcetype=os_linux host="DEBIAN-13-CLI" sshd "Failed password" | stats count</query>
+          <query>index=superinfra sourcetype=os_linux host="DEBIAN-13-CLI-2" sshd "Failed password" | stats count</query>
           <earliest>-24h</earliest>
           <latest>now</latest>
         </search>
@@ -38,7 +38,7 @@
       <title>Connexions SSH dans le temps, par origine</title>
       <chart>
         <search>
-          <query>index=superinfra sourcetype=os_linux host="DEBIAN-13-CLI" sshd Accepted | rex field=_raw "from (?&lt;src_ip&gt;\S+) port" | timechart span=10m count by src_ip</query>
+          <query>index=superinfra sourcetype=os_linux host="DEBIAN-13-CLI-2" sshd Accepted | rex field=_raw "from (?&lt;src_ip&gt;\S+) port" | timechart span=10m count by src_ip</query>
           <earliest>-24h</earliest>
           <latest>now</latest>
         </search>
@@ -52,7 +52,7 @@
       <title>Detail des sessions</title>
       <table>
         <search>
-          <query>index=superinfra sourcetype=os_linux host="DEBIAN-13-CLI" sshd Accepted | rex field=_raw "Accepted (?&lt;auth_method&gt;\S+) for (?&lt;user&gt;\S+) from (?&lt;src_ip&gt;\S+) port (?&lt;src_port&gt;\d+)" | eval origine=case(src_ip=="192.168.0.30","Poste Windows - ANORMAL",cidrmatch("192.168.0.0/24",src_ip),"Reseau interne",true(),"Externe") | table _time user src_ip src_port auth_method origine | sort - _time</query>
+          <query>index=superinfra sourcetype=os_linux host="DEBIAN-13-CLI-2" sshd Accepted | rex field=_raw "Accepted (?&lt;auth_method&gt;\S+) for (?&lt;user&gt;\S+) from (?&lt;src_ip&gt;\S+) port (?&lt;src_port&gt;\d+)" | eval origine=case(src_ip=="192.168.2.30","Poste Windows - ANORMAL",cidrmatch("192.168.2.0/24",src_ip),"Reseau interne",true(),"Externe") | table _time user src_ip src_port auth_method origine | sort - _time</query>
           <earliest>-24h</earliest>
           <latest>now</latest>
         </search>

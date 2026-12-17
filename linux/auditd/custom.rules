@@ -1,5 +1,5 @@
 ## /etc/audit/rules.d/custom.rules
-## A deployer sur DEBIAN-13-CLI et sur le collecteur ubuntu.
+## A deployer sur DEBIAN-13-CLI-2 et sur le collecteur ubuntu-2.
 ##   sudo augenrules --load && sudo auditctl -l
 ##
 ## Note : -e 2 (mode immuable) n'est PAS active ici, pour pouvoir iterer

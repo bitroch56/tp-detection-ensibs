@@ -3,11 +3,11 @@
 # serveur Linux : un serveur bureautique n'a aucune raison de faire cela.
 # cidrmatch classe l'IP proprement, plutot qu'un like sur une chaine.
 
-index=superinfra sourcetype=os_linux host="DEBIAN-13-CLI" sshd Accepted
+index=superinfra sourcetype=os_linux host="DEBIAN-13-CLI-2" sshd Accepted
 | rex field=_raw "Accepted (?<auth_method>\S+) for (?<user>\S+) from (?<src_ip>\S+) port (?<src_port>\d+)"
 | eval origine = case(
-      src_ip == "192.168.0.30", "Poste Windows - ANORMAL",
-      cidrmatch("192.168.0.0/24", src_ip), "Reseau interne",
+      src_ip == "192.168.2.30", "Poste Windows - ANORMAL",
+      cidrmatch("192.168.2.0/24", src_ip), "Reseau interne",
       true(), "Externe")
 | eval incident_name = "Session SSH ouverte depuis le poste Windows"
 | eval rule_tags = "attack.lateral_movement,attack.t1021.004"

@@ -10,21 +10,21 @@ MITRE ATT&CK, et détection réseau sur un périmètre OT (Suricata, Modbus).
 
 ## Architecture
 
-    winserver2022  .30   Sysmon + NXLog        ─┐
-    DEBIAN-13-CLI  .10   auditd + syslog-ng    ─┤  RFC 5424 / TCP 601
-    suricata       .40   Suricata + syslog-ng  ─┘        │
-                                                         ▼
-                                       ubuntu .20   collecteur syslog-ng
-                                                    /syslog/<hôte>/*.log
-                                                         │  Splunk UF
-                                                         ▼  TCP 9997
-                                       splunk .90   Splunk Enterprise
-                                                    parsing CIM, règles, dashboards
+    winserver2022-2  .30   Sysmon + NXLog        ─┐
+    DEBIAN-13-CLI-2  .10   auditd + syslog-ng    ─┤  RFC 5424 / TCP 601
+    suricata-2       .40   Suricata + syslog-ng  ─┘        │
+                                                           ▼
+                                       ubuntu-2 .20   collecteur syslog-ng
+                                                      /syslog/<hôte>/*.log
+                                                           │  Splunk UF
+                                                           ▼  TCP 9997
+                                       splunk-2 .90   Splunk Enterprise
+                                                      parsing CIM, règles, dashboards
 
-    plc .50   automate simulé Modbus/TCP 502 ──(port miroir)──▶ sonde suricata
+    plc-2 .50   automate simulé Modbus/TCP 502 ──(port miroir span-sonde-2)──▶ suricata-2
 
-Les adresses sont celles d'un laboratoire isolé en `192.168.0.0/24`
-(RFC 1918). Elles sont à adapter à votre sous-réseau.
+Configuration du binôme 2 (Workzone 48) : laboratoire isolé en `192.168.2.0/24`
+(RFC 1918), passerelle vyos `192.168.2.254`, entrée `192.168.1.148`.
 
 ## Contenu
 

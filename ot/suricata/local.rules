@@ -20,7 +20,7 @@
 ## Ne jamais ajouter de regle dans /var/lib/suricata/rules/suricata.rules :
 ## suricata-update reecrit ce fichier entierement.
 
-alert tcp any any -> 192.168.0.50 502 (msg:"OT UMAS - code fonction 0x5A sur Modbus/TCP"; \
+alert tcp any any -> 192.168.2.50 502 (msg:"OT UMAS - code fonction 0x5A sur Modbus/TCP"; \
   flow:to_server,established; dsize:>7; \
   content:"|00 00|"; offset:2; depth:2; \
   content:"|5A|"; offset:7; depth:1; \
