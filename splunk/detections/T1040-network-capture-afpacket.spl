@@ -1,0 +1,17 @@
+# T1040 - Network Sniffing
+# Summiting the Pyramid : 5K
+# Cible la creation d'une socket AF_PACKET (a0=17), obligatoire pour toute
+# capture en mode promiscuite. Un attaquant qui renomme son binaire ou qui
+# compile son propre sniffer est quand meme vu.
+# Prerequis auditd : -a always,exit -F arch=b64 -S socket -F a0=17 -k t1040_afpacket
+
+index=superinfra sourcetype=os_linux type=SYSCALL key="t1040_afpacket"
+| rex field=_raw "comm=\"(?<process_name>[^\"]+)\""
+| rex field=_raw "exe=\"(?<process_path>[^\"]+)\""
+| rex field=_raw "auid=(?<auid>\d+)"
+| stats count, values(process_path) AS paths, min(_time) AS firstTime, max(_time) AS lastTime
+        by host, process_name, auid
+| eval incident_name = "Capture reseau (socket AF_PACKET)"
+| eval incident_severity = "High"
+| eval rule_tags = "attack.discovery,attack.credential_access,attack.t1040"
+| convert ctime(firstTime) ctime(lastTime)

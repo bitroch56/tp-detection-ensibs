@@ -1,0 +1,16 @@
+# T1564.001 - Hide Artifacts: Hidden Files and Directories
+# Summiting the Pyramid : 2K
+# Observable fragile assume : l'attaquant peut ecrire ailleurs ou sans point.
+# Regle de contexte, pas regle de verite.
+# Prerequis auditd : -w /tmp -p wa -k tmp_write
+
+index=superinfra sourcetype=os_linux type=PATH
+| rex field=_raw "name=\"(?<file_path>[^\"]+)\""
+| where match(file_path, "^/tmp/\.[^/]+$")
+| rex field=_raw "auid=(?<auid>\d+)"
+| stats count, values(file_path) AS files, min(_time) AS firstTime, max(_time) AS lastTime
+        by host, auid
+| eval incident_name = "Fichier cache cree dans /tmp"
+| eval incident_severity = "Medium"
+| eval rule_tags = "attack.defense_evasion,attack.t1564.001"
+| convert ctime(firstTime) ctime(lastTime)

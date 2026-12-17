@@ -1,0 +1,86 @@
+# TP Cyberdéfense — déploiement d'une chaîne de détection
+
+Fichiers de configuration et règles de détection produits pour le TP
+« Méthodologie et outils de supervision » (ENSIBS, Cyberdéfense).
+
+L'objectif du TP est de construire une chaîne complète, du capteur jusqu'au
+SIEM : télémétrie système (Sysmon, auditd), collecte centralisée (NXLog,
+syslog-ng), indexation et parsing (Splunk), règles de détection mappées
+MITRE ATT&CK, et détection réseau sur un périmètre OT (Suricata, Modbus).
+
+## Architecture
+
+    winserver2022  .30   Sysmon + NXLog        ─┐
+    DEBIAN-13-CLI  .10   auditd + syslog-ng    ─┤  RFC 5424 / TCP 601
+    suricata       .40   Suricata + syslog-ng  ─┘        │
+                                                         ▼
+                                       ubuntu .20   collecteur syslog-ng
+                                                    /syslog/<hôte>/*.log
+                                                         │  Splunk UF
+                                                         ▼  TCP 9997
+                                       splunk .90   Splunk Enterprise
+                                                    parsing CIM, règles, dashboards
+
+    plc .50   automate simulé Modbus/TCP 502 ──(port miroir)──▶ sonde suricata
+
+Les adresses sont celles d'un laboratoire isolé en `192.168.0.0/24`
+(RFC 1918). Elles sont à adapter à votre sous-réseau.
+
+## Contenu
+
+| Chemin | Rôle |
+| --- | --- |
+| `windows/sysmon/` | Overlay Sysmon : ProcessAccess sur LSASS, parents Office, TaskCache |
+| `windows/nxlog/` | NXLog : journaux Windows et Sysmon en JSON, RFC 5424 vers le collecteur |
+| `linux/auditd/` | Jeu de règles auditd mappé ATT&CK |
+| `linux/syslog-ng/` | Client Debian, serveur collecteur, sonde Suricata |
+| `linux/logrotate/` | Rotation des journaux centralisés |
+| `splunk/forwarder/` | `inputs.conf` et `outputs.conf` de l'Universal Forwarder |
+| `splunk/apps/` | Deux TA : enrichissement index-time, parsing EVE JSON |
+| `splunk/detections/` | Règles SPL, une par technique |
+| `splunk/sigma/` | Version Sigma de la règle LSASS |
+| `splunk/dashboards/` | Dashboards Simple XML : supervision SSH, détection OT |
+| `ot/modbus_client.py` | Client Modbus/TCP : trafic légitime puis trame UMAS 0x5A |
+| `ot/suricata/` | Règle Suricata ciblant le code fonction 0x5A |
+
+## Règles de détection
+
+Chaque règle porte son niveau sur l'échelle
+[Summiting the Pyramid](https://center-for-threat-informed-defense.github.io/summiting-the-pyramid/)
+de MITRE : robustesse de l'observable de 1 à 5, profondeur du capteur
+A (applicatif), U (mode utilisateur) ou K (mode noyau).
+
+| Technique | Fichier | Niveau |
+| --- | --- | --- |
+| T1003.001 — LSASS Memory | `T1003.001-lsass-process-access.spl` | 5K |
+| T1040 — Network Sniffing | `T1040-network-capture-afpacket.spl` | 5K |
+| T1059.001 — PowerShell via Office | `T1059.001-office-spawns-interpreter.spl` | 3U |
+| T1564.001 — Fichier caché | `T1564.001-hidden-file-tmp.spl` | 2K |
+| T1021.004 — SSH latéral | `T1021.004-ssh-lateral-movement.spl` | 3A |
+
+Deux choix méthodologiques sont volontaires et documentés dans les fichiers :
+
+- La règle LSASS teste un **bit** de `GrantedAccess` (`PROCESS_VM_READ`)
+  plutôt qu'une liste de valeurs. Une liste figée se contourne en demandant
+  un autre masque, ce qui ferait retomber la règle au niveau 2.
+- La règle de capture réseau cible la création d'une socket **AF_PACKET**
+  plutôt que le nom `tcpdump`. Un binaire renommé ou un sniffer maison est
+  quand même vu.
+
+## Notes
+
+- La configuration auditd journalise **toutes** les écritures dans `/tmp` ;
+  c'est la requête SPL qui isole les fichiers cachés. Le capteur assure la
+  visibilité, le SIEM assure la détection.
+- `props.conf` et `transforms.conf` vont sur l'instance Splunk, pas sur
+  l'Universal Forwarder, qui ne parse rien.
+- Côté NXLog, `OutputType Syslog_TLS` n'active pas de chiffrement : elle
+  active le framing « octet counting » (RFC 6587) attendu par la source
+  `syslog()` de syslog-ng en TCP.
+
+## Avertissement
+
+Dépôt pédagogique, destiné à un laboratoire fermé. Le client Modbus doit être
+utilisé uniquement contre l'automate simulé du laboratoire. Aucun support de
+cours, énoncé ni rapport de menace n'est reproduit ici : seules figurent les
+configurations et les règles écrites pour l'exercice.

@@ -1,0 +1,30 @@
+## /etc/suricata/rules/local.rules
+##
+## Detection du code fonction 0x5A (UMAS, protocole proprietaire Schneider)
+## dans les echanges Modbus/TCP.
+##
+## Structure d'une trame Modbus/TCP : en-tete MBAP de 7 octets + PDU
+##   octets 0-1 : Transaction ID
+##   octets 2-3 : Protocol ID  -> toujours 0x0000 pour Modbus
+##   octets 4-5 : Length
+##   octet  6   : Unit ID
+##   octet  7   : Function Code  <-- la cible
+##
+## Le premier content verifie qu'on est bien face a du Modbus.
+## Le second exige 0x5A exactement a la position 7, donc au champ code
+## fonction : un 0x5A apparaissant dans une valeur de registre ne declenche rien.
+##
+## Limite connue : si plusieurs PDU sont enchaines dans un meme segment TCP,
+## seul le premier se trouve a l'offset 7.
+##
+## Ne jamais ajouter de regle dans /var/lib/suricata/rules/suricata.rules :
+## suricata-update reecrit ce fichier entierement.
+
+alert tcp any any -> 192.168.0.50 502 (msg:"OT UMAS - code fonction 0x5A sur Modbus/TCP"; \
+  flow:to_server,established; dsize:>7; \
+  content:"|00 00|"; offset:2; depth:2; \
+  content:"|5A|"; offset:7; depth:1; \
+  classtype:attempted-admin; \
+  metadata:attack_target ICS; \
+  reference:url,attack.mitre.org/techniques/T0858/; \
+  sid:9000001; rev:1;)

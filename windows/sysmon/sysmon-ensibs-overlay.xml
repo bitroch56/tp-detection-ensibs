@@ -1,0 +1,48 @@
+<!--
+  Overlay Sysmon - TP detection ENSIBS
+  A fusionner avec une base publique (SwiftOnSecurity/sysmon-config ou
+  olafhartong/sysmon-modular). Les bases publiques excluent souvent
+  ProcessAccess : ce fichier le reactive explicitement sur lsass.exe.
+
+  Installation :
+    .\Sysmon64.exe -accepteula -i sysmonconfig.xml
+    .\Sysmon64.exe -c sysmonconfig.xml      # recharger
+    .\Sysmon64.exe -c                       # verifier
+-->
+<Sysmon schemaversion="4.90">
+  <HashAlgorithms>md5,sha256</HashAlgorithms>
+  <EventFiltering>
+
+    <!-- T1003.001 : acces a la memoire de LSASS.
+         Data component ATT&CK : Process Access (Event ID 10).
+         Le filtrage sur GrantedAccess est fait cote regle de detection,
+         pas ici : le capteur doit voir, le SIEM decide. -->
+    <RuleGroup name="T1003.001 LSASS" groupRelation="or">
+      <ProcessAccess onmatch="include">
+        <TargetImage condition="image">lsass.exe</TargetImage>
+      </ProcessAccess>
+    </RuleGroup>
+
+    <!-- T1059.001 / T1566.001 : interpreteur lance par une application
+         bureautique. On s'assure qu'aucune exclusion ne masque ces parents. -->
+    <RuleGroup name="T1059.001 Office spawn" groupRelation="or">
+      <ProcessCreate onmatch="include">
+        <ParentImage condition="end with">\winword.exe</ParentImage>
+        <ParentImage condition="end with">\excel.exe</ParentImage>
+        <ParentImage condition="end with">\powerpnt.exe</ParentImage>
+        <ParentImage condition="end with">\outlook.exe</ParentImage>
+      </ProcessCreate>
+    </RuleGroup>
+
+    <!-- T1053.005 : taches planifiees. Detection la plus robuste selon
+         Summiting the Pyramid : les cles de registre TaskCache, qui sont
+         ecrites quelle que soit la methode de creation de la tache. -->
+    <RuleGroup name="T1053.005 Scheduled Task" groupRelation="or">
+      <RegistryEvent onmatch="include">
+        <TargetObject condition="contains">\CurrentVersion\Schedule\TaskCache\Tree</TargetObject>
+        <TargetObject condition="contains">\CurrentVersion\Schedule\TaskCache\Tasks</TargetObject>
+      </RegistryEvent>
+    </RuleGroup>
+
+  </EventFiltering>
+</Sysmon>

@@ -1,0 +1,21 @@
+# Preuves et captures de seance
+captures/
+*.pcap
+*.pcapng
+*.evtx
+
+# Journaux
+*.log
+eve.json
+audit.log
+
+# Secrets et materiel cryptographique
+*.key
+*.pem
+*.p12
+.env
+secrets*
+
+# Divers
+.DS_Store
+__pycache__/

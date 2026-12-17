@@ -1,0 +1,15 @@
+# T1566.001 -> T1059.001 - Interpreteur lance par une application bureautique
+# Summiting the Pyramid : 3U
+# Limite assumee : la filiation parent-enfant se contourne (COM, WMI,
+# tache planifiee intermediaire, process hollowing). A completer par
+# l'Event ID 7 (chargement de clr.dll / amsi.dll) ou les Script Block logs.
+
+index=superinfra sourcetype=os_windows EventCode=1
+  ParentImage IN ("*\\winword.exe", "*\\excel.exe", "*\\powerpnt.exe", "*\\outlook.exe")
+  Image IN ("*\\powershell.exe", "*\\pwsh.exe", "*\\cmd.exe", "*\\wscript.exe", "*\\mshta.exe", "*\\rundll32.exe")
+| stats count, values(CommandLine) AS cmd, min(_time) AS firstTime, max(_time) AS lastTime
+        by host, User, ParentImage, Image
+| eval incident_name = "Interpreteur lance par une application bureautique"
+| eval incident_severity = "High"
+| eval rule_tags = "attack.execution,attack.t1059.001,attack.initial_access,attack.t1566.001"
+| convert ctime(firstTime) ctime(lastTime)

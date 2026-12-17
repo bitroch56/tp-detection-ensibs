@@ -1,0 +1,15 @@
+## /etc/logrotate.d/syslog-collecteur
+## copytruncate : ne casse pas les descripteurs ouverts par syslog-ng
+## et par le Splunk Universal Forwarder.
+
+/syslog/*/*.log {
+    daily
+    rotate 14
+    compress
+    delaycompress
+    missingok
+    notifempty
+    copytruncate
+    dateext
+    su root root
+}

@@ -1,0 +1,41 @@
+<!-- Dashboard OT : alerte Modbus 0x5A mise en regard du trafic legitime. -->
+<dashboard theme="dark">
+  <label>Detection OT - Modbus / UMAS</label>
+  <row>
+    <panel>
+      <title>Alertes code fonction 0x5A</title>
+      <single>
+        <search>
+          <query>index=nids sourcetype=suricata_eve event_type=alert alert.signature_id=9000001 | stats count</query>
+          <earliest>-24h</earliest>
+          <latest>now</latest>
+        </search>
+        <option name="rangeColors">["0x53a051","0xdc4e41"]</option>
+        <option name="rangeValues">[0]</option>
+        <option name="useColors">1</option>
+      </single>
+    </panel>
+    <panel>
+      <title>Signatures declenchees (preuve d'absence de faux positifs)</title>
+      <table>
+        <search>
+          <query>index=nids sourcetype=suricata_eve event_type=alert | stats count by alert.signature_id, alert.signature</query>
+          <earliest>-24h</earliest>
+          <latest>now</latest>
+        </search>
+      </table>
+    </panel>
+  </row>
+  <row>
+    <panel>
+      <title>Detail des alertes Modbus</title>
+      <table>
+        <search>
+          <query>index=nids sourcetype=suricata_eve event_type=alert alert.signature_id=9000001 | table _time, src_ip, dest_ip, dest_port, alert.signature, flow_id | sort - _time</query>
+          <earliest>-24h</earliest>
+          <latest>now</latest>
+        </search>
+      </table>
+    </panel>
+  </row>
+</dashboard>

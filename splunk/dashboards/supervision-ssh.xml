@@ -1,0 +1,62 @@
+<!--
+  Dashboard Simple XML - supervision des connexions SSH vers DEBIAN-13-CLI.
+  A coller dans Splunk : Dashboards > Create New Dashboard > Source.
+
+  Piege : dans du XML, les chevrons des groupes nommes (?<nom>...) doivent
+  etre echappes en &lt; et &gt;. C'est la cause n.1 des dashboards qui
+  refusent de s'enregistrer.
+-->
+<dashboard theme="dark">
+  <label>Supervision SSH - DEBIAN-13-CLI</label>
+  <row>
+    <panel>
+      <title>Sessions SSH acceptees depuis le poste Windows</title>
+      <single>
+        <search>
+          <query>index=superinfra sourcetype=os_linux host="DEBIAN-13-CLI" sshd Accepted "192.168.0.30" | stats count</query>
+          <earliest>-24h</earliest>
+          <latest>now</latest>
+        </search>
+        <option name="rangeColors">["0x53a051","0xdc4e41"]</option>
+        <option name="rangeValues">[0]</option>
+        <option name="useColors">1</option>
+      </single>
+    </panel>
+    <panel>
+      <title>Echecs d'authentification</title>
+      <single>
+        <search>
+          <query>index=superinfra sourcetype=os_linux host="DEBIAN-13-CLI" sshd "Failed password" | stats count</query>
+          <earliest>-24h</earliest>
+          <latest>now</latest>
+        </search>
+      </single>
+    </panel>
+  </row>
+  <row>
+    <panel>
+      <title>Connexions SSH dans le temps, par origine</title>
+      <chart>
+        <search>
+          <query>index=superinfra sourcetype=os_linux host="DEBIAN-13-CLI" sshd Accepted | rex field=_raw "from (?&lt;src_ip&gt;\S+) port" | timechart span=10m count by src_ip</query>
+          <earliest>-24h</earliest>
+          <latest>now</latest>
+        </search>
+        <option name="charting.chart">column</option>
+        <option name="charting.chart.stackMode">stacked</option>
+      </chart>
+    </panel>
+  </row>
+  <row>
+    <panel>
+      <title>Detail des sessions</title>
+      <table>
+        <search>
+          <query>index=superinfra sourcetype=os_linux host="DEBIAN-13-CLI" sshd Accepted | rex field=_raw "Accepted (?&lt;auth_method&gt;\S+) for (?&lt;user&gt;\S+) from (?&lt;src_ip&gt;\S+) port (?&lt;src_port&gt;\d+)" | eval origine=case(src_ip=="192.168.0.30","Poste Windows - ANORMAL",cidrmatch("192.168.0.0/24",src_ip),"Reseau interne",true(),"Externe") | table _time user src_ip src_port auth_method origine | sort - _time</query>
+          <earliest>-24h</earliest>
+          <latest>now</latest>
+        </search>
+      </table>
+    </panel>
+  </row>
+</dashboard>

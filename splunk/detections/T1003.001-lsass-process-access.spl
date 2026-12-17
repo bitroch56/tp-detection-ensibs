@@ -1,0 +1,20 @@
+# T1003.001 - OS Credential Dumping: LSASS Memory
+# Summiting the Pyramid : 5K (core to technique, capteur noyau)
+# Faux positifs attendus : antivirus, supervision, Task Manager, sauvegarde
+# Reponse : isolement du poste, rotation des secrets, recherche de lateral movement
+#
+# Note de methode : filtrer sur une LISTE de valeurs de GrantedAccess ferait
+# retomber la regle au niveau 2 (easily evaded values). Le test binaire sur
+# PROCESS_VM_READ (0x0010) rend la regle insensible au changement de masque.
+
+index=superinfra sourcetype=os_windows EventCode=10 TargetImage="*\\lsass.exe"
+| eval ga = tonumber(replace(GrantedAccess, "0x", ""), 16)
+| where bit_and(ga, 16) > 0 OR bit_and(ga, 1040) > 0
+| search NOT SourceImage IN ("*\\MsMpEng.exe", "*\\wmiprvse.exe", "*\\taskmgr.exe", "*\\lsass.exe")
+| stats count, min(_time) AS firstTime, max(_time) AS lastTime,
+        values(GrantedAccess) AS granted, values(CallTrace) AS call_trace
+        by host, SourceImage, SourceProcessId, TargetImage, User
+| eval incident_name = "Acces a la memoire de LSASS"
+| eval incident_severity = "Critical"
+| eval rule_tags = "attack.credential_access,attack.t1003,attack.t1003.001"
+| convert ctime(firstTime) ctime(lastTime)

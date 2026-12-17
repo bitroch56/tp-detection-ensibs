@@ -1,0 +1,30 @@
+title: Acces memoire LSASS
+id: 7a1c2b40-0000-4000-8000-ensibs000001
+status: experimental
+description: Un processus ouvre un handle en lecture memoire sur lsass.exe
+references:
+  - https://attack.mitre.org/techniques/T1003/001/
+author: TP Cyberdefense ENSIBS
+logsource:
+  product: windows
+  category: process_access
+detection:
+  selection:
+    TargetImage|endswith: '\lsass.exe'
+    GrantedAccess:
+      - '0x1010'
+      - '0x1410'
+      - '0x1438'
+      - '0x143a'
+      - '0x1fffff'
+  filter:
+    SourceImage|endswith:
+      - '\MsMpEng.exe'
+      - '\wmiprvse.exe'
+  condition: selection and not filter
+falsepositives:
+  - Antivirus et outils de supervision
+level: high
+tags:
+  - attack.credential_access
+  - attack.t1003.001

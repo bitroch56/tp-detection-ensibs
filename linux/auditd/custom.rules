@@ -1,0 +1,51 @@
+## /etc/audit/rules.d/custom.rules
+## A deployer sur DEBIAN-13-CLI et sur le collecteur ubuntu.
+##   sudo augenrules --load && sudo auditctl -l
+##
+## Note : -e 2 (mode immuable) n'est PAS active ici, pour pouvoir iterer
+## pendant le TP. En production, il se place en derniere ligne.
+
+## --- Base ---
+-D
+-b 8192
+--backlog_wait_time 60000
+-f 1
+
+## --- T1059 : execution de processus par un utilisateur reel ---
+-a always,exit -F arch=b64 -S execve,execveat -F auid>=1000 -F auid!=unset -k exec
+-a always,exit -F arch=b32 -S execve,execveat -F auid>=1000 -F auid!=unset -k exec
+
+## --- T1040 : capture reseau ---
+## Version fragile (nom de l'outil) : niveau 3 sur Summiting the Pyramid.
+-a always,exit -F arch=b64 -S execve -F exe=/usr/bin/tcpdump -k t1040_capture
+-a always,exit -F arch=b64 -S execve -F exe=/usr/bin/dumpcap -k t1040_capture
+-w /usr/bin/tcpdump -p x -k t1040_capture
+## Version robuste (niveau 5) : creation d'une socket AF_PACKET (a0=17),
+## obligatoire pour toute capture en mode promiscuite, quel que soit l'outil.
+-a always,exit -F arch=b64 -S socket -F a0=17 -k t1040_afpacket
+
+## --- T1564.001 : fichiers caches dans /tmp ---
+## auditd ne sait pas filtrer sur un motif de nom : on journalise toutes
+## les ecritures, la regle Splunk isole les noms commencant par un point.
+-w /tmp -p wa -k tmp_write
+
+## --- T1021.004 / T1078 : sessions et authentification ---
+-w /var/log/lastlog -p wa -k logins
+-w /var/run/utmp -p wa -k session
+-w /etc/ssh/sshd_config -p rwxa -k sshd_config
+-w /root/.ssh -p rwxa -k ssh_keys
+-w /home -p wa -k home_write
+
+## --- T1053.003 / T1543.002 : persistance ---
+-w /etc/crontab -p wa -k cron
+-w /etc/cron.d -p wa -k cron
+-w /etc/systemd/system -p wa -k systemd
+
+## --- T1136 / T1548.003 : comptes et privileges ---
+-w /etc/passwd -p wa -k passwd
+-w /etc/shadow -p wa -k shadow
+-w /etc/sudoers -p wa -k sudoers
+-w /etc/sudoers.d -p wa -k sudoers
+
+## --- T1070.002 : effacement de traces ---
+-w /var/log/audit -p wa -k audit_tampering
