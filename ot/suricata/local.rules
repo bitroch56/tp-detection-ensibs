@@ -1,7 +1,17 @@
-## /etc/suricata/rules/local.rules
+## /etc/suricata/rules/local.rules  (sonde suricata-2)
+## Fichier deja declare dans suricata.yaml : aucune modification de
+## rule-files n'est necessaire. Ne jamais ajouter de regle dans
+## /var/lib/suricata/rules/suricata.rules : suricata-update reecrit ce
+## fichier entierement.
 ##
-## Detection du code fonction 0x5A (UMAS, protocole proprietaire Schneider)
-## dans les echanges Modbus/TCP.
+## Regles FUSIONNEES :
+##   [SOCLE]  sid 9000001 : code fonction 0x5A (UMAS) du rapport APT-H2G2 ;
+##   [ETENDU] sid 9000010-9000099 : tout usage anormal de l'automate plc-2
+##            (192.168.2.50) : client non autorise, scans, fonctions Modbus
+##            d'administration ou de reconnaissance, commandes UMAS nommees.
+##
+## Hypothese de reference : le seul client Modbus legitime est
+## DEBIAN-13-CLI-2 (192.168.2.10), seule machine a laquelle l'automate repond.
 ##
 ## Structure d'une trame Modbus/TCP : en-tete MBAP de 7 octets + PDU
 ##   octets 0-1 : Transaction ID
@@ -9,24 +19,31 @@
 ##   octets 4-5 : Length
 ##   octet  6   : Unit ID
 ##   octet  7   : Function Code  <-- la cible
+##   UMAS (0x5A) : octet 8 = cle de session, octet 9 = code fonction UMAS
 ##
-## Le premier content verifie qu'on est bien face a du Modbus.
-## Le second exige 0x5A exactement a la position 7, donc au champ code
-## fonction : un 0x5A apparaissant dans une valeur de registre ne declenche rien.
-##
-## Limite connue : si plusieurs PDU sont enchaines dans un meme segment TCP,
-## seul le premier se trouve a l'offset 7.
-##
-## Ne jamais ajouter de regle dans /var/lib/suricata/rules/suricata.rules :
-## suricata-update reecrit ce fichier entierement.
+## Couverture deja fournie sans rien ecrire, dans suricata.rules
+## (suricata-update) : ET Open (scans, C2, exploits, outils offensifs) et
+## les regles d'evenements livrees avec Suricata, dont modbus-events.rules
+## (trames Modbus malformees, code fonction invalide, inondation).
+##   Verifier : grep -c -i modbus /var/lib/suricata/rules/suricata.rules
+##   Mettre a jour : sudo suricata-update && sudo systemctl restart suricata
 ##
 ## suricata.yaml, a verifier sur la sonde :
 ##   af-packet: - interface: <interface de capture, sans IP>  (port miroir span-sonde-2)
 ##   HOME_NET: "[192.168.2.0/24]"
 ##   outputs > eve-log > types : garder "- alert" et "- flow", ajouter "- modbus"
 ##   app-layer > protocols > modbus > enabled: yes   (une ligne EVE par requete
-##     Modbus, utile au dashboard ; la regle ci-dessous n'en depend pas)
+##     Modbus, utile au dashboard ; les regles ci-dessous n'en dependent pas)
 ## Test : sudo suricata -T -c /etc/suricata/suricata.yaml -v
+
+## =========================================================================
+## [SOCLE] Code fonction 0x5A (UMAS, protocole proprietaire Schneider)
+## =========================================================================
+## Le premier content verifie qu'on est bien face a du Modbus.
+## Le second exige 0x5A exactement a la position 7, donc au champ code
+## fonction : un 0x5A apparaissant dans une valeur de registre ne declenche rien.
+## Limite connue : si plusieurs PDU sont enchaines dans un meme segment TCP,
+## seul le premier se trouve a l'offset 7.
 
 alert tcp any any -> 192.168.2.50 502 (msg:"OT UMAS - code fonction 0x5A sur Modbus/TCP"; \
   flow:to_server,established; dsize:>7; \
@@ -36,3 +53,107 @@ alert tcp any any -> 192.168.2.50 502 (msg:"OT UMAS - code fonction 0x5A sur Mod
   metadata:attack_target ICS; \
   reference:url,attack.mitre.org/techniques/T0858/; \
   sid:9000001; rev:1;)
+
+## =========================================================================
+## [ETENDU] Usage anormal de l'automate
+## =========================================================================
+
+## --- Acces a l'automate ---------------------------------------------------
+
+## Client Modbus non autorise : toute machine autre que DEBIAN-13-CLI-2 qui
+## envoie une requete Modbus a l'automate (poste Windows compromis, intrus).
+alert tcp !192.168.2.10 any -> 192.168.2.50 502 (msg:"OT Modbus - requete d'un client non autorise vers l'automate"; \
+  flow:to_server,established; dsize:>7; content:"|00 00|"; offset:2; depth:2; \
+  classtype:policy-violation; metadata:attack_target ICS; \
+  reference:url,attack.mitre.org/techniques/T0886/; sid:9000010; rev:1;)
+
+## Connexion vers l'automate sur un autre port que Modbus (502) ou
+## l'administration SSH (22) : scan ou service inattendu.
+alert tcp any any -> 192.168.2.50 ![22,502] (msg:"OT - connexion vers l'automate hors Modbus/SSH"; \
+  flow:to_server; flags:S; \
+  threshold:type limit, track by_src, count 1, seconds 60; \
+  classtype:attempted-recon; metadata:attack_target ICS; \
+  reference:url,attack.mitre.org/techniques/T0846/; sid:9000011; rev:1;)
+
+## Balayage de ports de l'automate : plus de 10 SYN en 10 s depuis une source.
+alert tcp any any -> 192.168.2.50 any (msg:"OT - balayage de ports de l'automate"; \
+  flow:to_server; flags:S; \
+  threshold:type threshold, track by_src, count 10, seconds 10; \
+  classtype:attempted-recon; metadata:attack_target ICS; \
+  reference:url,attack.mitre.org/techniques/T0846/; sid:9000012; rev:1;)
+
+## --- Fonctions Modbus d'administration ou de reconnaissance --------------
+
+## FC 0x08 Diagnostics, sous-fonction 0x0001 : redemarrage des communications
+## de l'automate (T0816 Device Restart/Shutdown).
+alert tcp any any -> 192.168.2.50 502 (msg:"OT Modbus - Diagnostics : redemarrage des communications"; \
+  flow:to_server,established; dsize:>9; \
+  content:"|00 00|"; offset:2; depth:2; content:"|08 00 01|"; offset:7; depth:3; \
+  classtype:attempted-dos; metadata:attack_target ICS; \
+  reference:url,attack.mitre.org/techniques/T0816/; sid:9000020; rev:1;)
+
+## FC 0x08 Diagnostics, sous-fonction 0x0004 : passage en mode ecoute seule
+## (l'automate cesse de repondre, T0814 Denial of Service).
+alert tcp any any -> 192.168.2.50 502 (msg:"OT Modbus - Diagnostics : mode ecoute seule (deni de service)"; \
+  flow:to_server,established; dsize:>9; \
+  content:"|00 00|"; offset:2; depth:2; content:"|08 00 04|"; offset:7; depth:3; \
+  classtype:attempted-dos; metadata:attack_target ICS; \
+  reference:url,attack.mitre.org/techniques/T0814/; sid:9000021; rev:1;)
+
+## FC 0x2B / MEI 0x0E : lecture de l'identification de l'equipement
+## (marque, modele, firmware), typique d'un outil de reconnaissance (T0888).
+alert tcp any any -> 192.168.2.50 502 (msg:"OT Modbus - lecture de l'identification de l'automate"; \
+  flow:to_server,established; dsize:>8; \
+  content:"|00 00|"; offset:2; depth:2; content:"|2B 0E|"; offset:7; depth:2; \
+  classtype:attempted-recon; metadata:attack_target ICS; \
+  reference:url,attack.mitre.org/techniques/T0888/; sid:9000022; rev:1;)
+
+## FC 0x11 Report Server ID : autre forme de reconnaissance (T0888).
+alert tcp any any -> 192.168.2.50 502 (msg:"OT Modbus - Report Server ID"; \
+  flow:to_server,established; dsize:>7; \
+  content:"|00 00|"; offset:2; depth:2; content:"|11|"; offset:7; depth:1; \
+  classtype:attempted-recon; metadata:attack_target ICS; \
+  reference:url,attack.mitre.org/techniques/T0888/; sid:9000023; rev:1;)
+
+## --- UMAS (0x5A) : qualification de la commande ---------------------------
+## Ces regles precisent 9000001 (qui sonne sur tout 0x5A) en nommant
+## l'action d'ingenierie demandee. Le client du TP envoie "5A 02" : seule
+## 9000001 sonne, ce qui est attendu.
+
+alert tcp any any -> 192.168.2.50 502 (msg:"OT UMAS - arret de l'automate (STOP_PLC)"; \
+  flow:to_server,established; dsize:>9; \
+  content:"|00 00|"; offset:2; depth:2; content:"|5A|"; offset:7; depth:1; content:"|41|"; offset:9; depth:1; \
+  classtype:attempted-admin; metadata:attack_target ICS; \
+  reference:url,attack.mitre.org/techniques/T0881/; sid:9000030; rev:1;)
+
+alert tcp any any -> 192.168.2.50 502 (msg:"OT UMAS - demarrage de l'automate (START_PLC)"; \
+  flow:to_server,established; dsize:>9; \
+  content:"|00 00|"; offset:2; depth:2; content:"|5A|"; offset:7; depth:1; content:"|40|"; offset:9; depth:1; \
+  classtype:attempted-admin; metadata:attack_target ICS; \
+  reference:url,attack.mitre.org/techniques/T0858/; sid:9000031; rev:1;)
+
+alert tcp any any -> 192.168.2.50 502 (msg:"OT UMAS - telechargement d'un programme vers l'automate"; \
+  flow:to_server,established; dsize:>9; \
+  content:"|00 00|"; offset:2; depth:2; content:"|5A|"; offset:7; depth:1; \
+  byte_test:1,>=,0x33,9; byte_test:1,<=,0x35,9; \
+  classtype:attempted-admin; metadata:attack_target ICS; \
+  reference:url,attack.mitre.org/techniques/T0843/; sid:9000032; rev:1;)
+
+alert tcp any any -> 192.168.2.50 502 (msg:"OT UMAS - lecture du programme de l'automate"; \
+  flow:to_server,established; dsize:>9; \
+  content:"|00 00|"; offset:2; depth:2; content:"|5A|"; offset:7; depth:1; \
+  byte_test:1,>=,0x30,9; byte_test:1,<=,0x32,9; \
+  classtype:attempted-recon; metadata:attack_target ICS; \
+  reference:url,attack.mitre.org/techniques/T0845/; sid:9000033; rev:1;)
+
+## --- Reponses de l'automate ------------------------------------------------
+
+## Rafale d'exceptions Modbus (bit 0x80 du code fonction en reponse) :
+## fuzzing ou balayage des codes fonction. Une exception isolee (comme
+## celle du 0x5A du TP) ne declenche pas : seuil de 5 en 10 s.
+alert tcp 192.168.2.50 502 -> any any (msg:"OT Modbus - rafale d'exceptions renvoyees par l'automate"; \
+  flow:to_client,established; dsize:>8; \
+  content:"|00 00|"; offset:2; depth:2; byte_test:1,&,0x80,7; \
+  threshold:type threshold, track by_dst, count 5, seconds 10; \
+  classtype:attempted-recon; metadata:attack_target ICS; \
+  reference:url,attack.mitre.org/techniques/T0846/; sid:9000040; rev:1;)

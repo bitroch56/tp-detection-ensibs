@@ -12,6 +12,7 @@ sudo tcpdump -i <iface> -nn tcp port 502 -c 20
 
 ## 2. Règle + config Suricata
 - Copier `ot/suricata/local.rules` → `/etc/suricata/rules/local.rules` (**jamais** dans `/var/lib/suricata/rules/suricata.rules`).
+  Le fichier contient la règle 0x5A `[SOCLE]` (`sid 9000001`) et des règles `[ETENDU]` (`sid 9000010` à `9000040` : client non autorisé, scans, diagnostics, commandes UMAS nommées) ; aucune ne sonne sur le trafic légitime du client depuis .10.
 - `/etc/suricata/suricata.yaml` : `af-packet: - interface: <iface>`, `HOME_NET: "[192.168.2.0/24]"`,
   dans eve-log garder `alert` + `flow` (+ `modbus` si activé).
 ```bash
@@ -35,7 +36,7 @@ sudo tail /var/log/suricata/fast.log       # sur la sonde : 1 alerte sid 9000001
 - Dashboard : `splunk/dashboards/detection-ot-modbus.xml`.
 
 ## Preuve à montrer
-1 alerte 0x5A, **0 alerte** sur le trafic légitime :
+1 alerte 0x5A (`sid 9000001`), **0 alerte** sur le trafic légitime (aucune autre signature dans le tableau) :
 ```
 index=nids sourcetype=suricata_eve event_type=alert | stats count by alert.signature_id, alert.signature
 ```

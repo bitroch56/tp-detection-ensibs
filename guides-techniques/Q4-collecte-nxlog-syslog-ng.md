@@ -65,5 +65,6 @@ ls /syslog/*/    # fichiers .gz.gpg après 2 rotations (delaycompress)
   écrits en **JSON brut** (`template("${MSG}\n")`), Linux dans `/syslog/<hôte>/<programme>.log`.
   `flags(final)` évite les doublons.
 - **Fiabilité** : `pm_buffer` (NXLog) et `disk-buffer` (syslog-ng) = pas de perte si le collecteur tombe.
-- **NXLog filtré** : seulement Sysmon + PowerShell 4104 + quelques Event ID Security/System utiles
-  → volumétrie maîtrisée.
+- **NXLog filtré** par Event ID, en deux niveaux : `[SOCLE]` (Sysmon, PowerShell 4104, une dizaine
+  d'Event ID Security/System liés au rapport) et `[ETENDU]` (Kerberos, comptes, Defender, tâches
+  planifiées, WMI, RDP, BITS). Les comptes machine (`xxx$`) sont filtrés dès NXLog → volumétrie maîtrisée.

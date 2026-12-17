@@ -30,9 +30,9 @@ Configuration du binôme 2 (Workzone 48) : laboratoire isolé en `192.168.2.0/24
 
 | Chemin | Rôle |
 | --- | --- |
-| `windows/sysmon/` | Configuration Sysmon ciblée (`sysmonconfig-ensibs.xml`) et globale (`sysmonconfig-global.xml`) |
-| `windows/nxlog/` | NXLog en JSON, RFC 5424 vers le collecteur : canaux ciblés (`nxlog.conf`) ou élargis (`nxlog-global.conf`) |
-| `linux/auditd/` | Règles auditd mappées ATT&CK, ciblées (`custom.rules`) ou globales (`global.rules`) |
+| `windows/sysmon/` | Configuration Sysmon : socle APT-H2G2 + couverture étendue, règles marquées `[SOCLE]` / `[ETENDU]` |
+| `windows/nxlog/` | NXLog en JSON, RFC 5424 vers le collecteur : canaux du socle + canaux étendus (Defender, Kerberos, tâches, WMI, RDP…) |
+| `linux/auditd/` | Règles auditd mappées ATT&CK (DEBIAN-13-CLI-2 et collecteur) : socle + couverture étendue |
 | `linux/syslog-ng/` | Client Debian, serveur collecteur, sonde Suricata |
 | `linux/logrotate/` | Rotation et archivage compressé + chiffré (GPG) des journaux centralisés |
 | `splunk/forwarder/` | `inputs.conf` et `outputs.conf` de l'Universal Forwarder |
@@ -41,14 +41,17 @@ Configuration du binôme 2 (Workzone 48) : laboratoire isolé en `192.168.2.0/24
 | `splunk/sigma/` | Version Sigma de la règle LSASS |
 | `splunk/dashboards/` | Dashboards Simple XML : supervision SSH, détection OT |
 | `ot/modbus_client.py` | Client Modbus/TCP : trafic légitime puis trame UMAS 0x5A |
-| `ot/suricata/` | Règle Suricata 0x5A (`local.rules`) et règles OT complémentaires (`global.rules`) |
+| `ot/suricata/` | Règles Suricata : code fonction 0x5A (socle) + usage anormal de l'automate (étendu) |
 
 ## Bases de configuration recommandées
 
-Les configurations Sysmon et auditd de ce dépôt sont **autonomes** et
-volontairement étroites : chaque règle répond à un comportement du rapport
-ou du socle minimal, pour une volumétrie défendable. Elles s'inspirent des
-bases publiques recommandées en cours, à citer et à comparer à l'oral :
+Les configurations des capteurs (Sysmon, NXLog, auditd, Suricata) sont
+**autonomes** et réunissent deux niveaux, marqués dans chaque fichier :
+`[SOCLE]`, les règles qui répondent à un comportement du rapport ou du socle
+minimal, et `[ETENDU]`, une couverture large des techniques ATT&CK courantes.
+Commenter les lignes `[ETENDU]` ramène à une volumétrie minimale sans casser
+les règles Splunk. La partie étendue s'inspire des bases publiques
+recommandées en cours, à citer et à comparer à l'oral :
 
 | Périmètre | Base | Usage |
 | --- | --- | --- |
@@ -60,7 +63,7 @@ Avantage d'une base publique : couverture large, maintenue, éprouvée.
 Inconvénients : volume élevé, exclusions qu'il faut savoir lire (ProcessAccess
 est désactivé par défaut chez SwiftOnSecurity, donc LSASS invisible), et
 aucune règle spécifique au rapport. Pour partir d'une base Sysmon, n'y ajouter
-que les blocs ProcessAccess, ImageLoad, FileCreate et RegistryEvent de
+que les blocs `[SOCLE]` ProcessAccess, ImageLoad, FileCreate et RegistryEvent de
 `sysmonconfig-ensibs.xml` : un bloc ProcessCreate en mode `include` ferait
 basculer toute la création de processus en liste blanche.
 

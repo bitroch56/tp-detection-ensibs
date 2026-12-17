@@ -43,6 +43,10 @@ Ne **pas** mettre `-e 2` (règles verrouillées jusqu'au reboot) pendant le TP :
 
 ## Ce que fait notre configuration (en une phrase par règle)
 
+Les fichiers réunissent deux niveaux, marqués dans les commentaires : **[SOCLE]** (les règles
+ci-dessous, liées au rapport) et **[ETENDU]** (couverture large, détaillée dans
+[Configs-fusionnees.md](Configs-fusionnees.md)). Pour une volumétrie minimale, commenter les `[ETENDU]`.
+
 **Sysmon**
 
 | Groupe de règles | Ce qu'il journalise | Pourquoi (TTP) |
@@ -53,7 +57,8 @@ Ne **pas** mettre `-e 2` (règles verrouillées jusqu'au reboot) pendant le TP :
 | `EID10 LSASS access` | tout accès à lsass.exe, sauf le masque `0x1000` (bruit) | vol d'identifiants (T1003.001) |
 | `EID11 FileCreate` | pièces jointes, Startup, scripts `.ps1 .bat .vbs .hta`, dumps `.dmp` | document piégé, persistance, dump LSASS |
 | `EID12-14 Persistence` | clés Run, tâches planifiées, services, WDigest | persistance (T1547.001, T1053.005, T1543.003), mots de passe en clair (T1003.001) |
-| DNS, Pipe, FileDelete… | **désactivés** | volumétrie |
+| DNS, pilotes, pipes, injection… | `[ETENDU]` uniquement | couverture large (voir Configs-fusionnees) |
+| FileDelete (archivage), presse-papiers | **désactivés** | disque, données sensibles |
 
 **auditd**
 
@@ -66,6 +71,7 @@ Ne **pas** mettre `-e 2` (règles verrouillées jusqu'au reboot) pendant le TP :
 | `sshd_config`, `cron`, `systemd`, `passwd`, `shadow`, `sudoers` | modifications de ces fichiers | persistance, comptes, privilèges |
 | `audit_tampering`, `audit_config` | toucher aux logs ou à la config d'audit | effacement de traces (T1070) |
 | *(aucune)* | session SSH : `USER_LOGIN` est **natif** (PAM) | SSH latéral (T1021.004) |
+| `recon`, `susp_tools`, `priv_esc`, `kernel_modules`, `exec_from_tmp`… | `[ETENDU]` : découverte, wget/nc, sudo, rootkits, exécution depuis /tmp… | couverture large (voir Configs-fusionnees) |
 
 ## Tests du socle minimal (à montrer au prof)
 
@@ -177,12 +183,13 @@ Biais à dire : un labo vide **sous-estime** (pas d'utilisateurs, pas de mises �
   2. les TTP du rapport APT-H2G2, une règle par data component ATT&CK ;
   3. l'observable le plus **robuste** (socket AF_PACKET plutôt que le nom tcpdump) ;
   4. **le capteur voit large, Splunk trie** (tous les EID 1, toutes les écritures dans /tmp, tous les accès LSASS sauf 0x1000) ;
-  5. couper le bruit inutile (démons système exclus via `auid>=1000`, types Sysmon inutiles désactivés).
+  5. couper le bruit inutile (démons système exclus via `auid>=1000`, comptes machine dans NXLog, domaines Microsoft dans le DNS Sysmon) ;
+  6. **deux niveaux** : `[SOCLE]` défendable règle par règle, `[ETENDU]` pour ne pas être aveugle sur ce que le rapport ne décrit pas.
 - **Base publique ou config maison ?**
 
   | | Base publique (SwiftOnSecurity, sysmon-modular, Neo23x0/auditd) | Notre config |
   | --- | --- | --- |
-  | + | large, maintenue, éprouvée | chaque règle justifiée, volume faible |
+  | + | large, maintenue, éprouvée | socle justifié règle par règle, étendu activable / désactivable |
   | − | volume élevé, exclusions à savoir lire, rien de spécifique au rapport | angle mort hors TTP du rapport |
   | Piège | SwiftOnSecurity n'active pas ProcessAccess → **LSASS invisible** | oublier un data component |
 
