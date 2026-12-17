@@ -1,4 +1,4 @@
-# Guides techniques : Q4 à Q10
+# Guides techniques : Q3 à Q10
 
 Binôme 2, Workzone 48. Un fichier par question. Tout ce qui est à déployer est déjà dans le dépôt ;
 ces guides disent **où le copier, quoi vérifier, quoi montrer et quoi dire**.
@@ -23,6 +23,7 @@ et l'heure : `timedatectl` / `w32tm /query /status`.
 
 ## Sommaire
 
+- [Q3-capteurs-sysmon-auditd](Q3-capteurs-sysmon-auditd.md)
 - [Q4-collecte-nxlog-syslog-ng](Q4-collecte-nxlog-syslog-ng.md)
 - [Q5-universal-forwarder](Q5-universal-forwarder.md)
 - [Q6-parsing-cim-ensibs](Q6-parsing-cim-ensibs.md)
