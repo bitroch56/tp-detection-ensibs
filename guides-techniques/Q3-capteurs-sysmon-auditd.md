@@ -39,6 +39,17 @@ sudo auditctl -l      # règles actives (vérifier l'ordre : tcpdump AVANT la r�
 sudo auditctl -s      # enabled=1, lost=0
 ```
 
+**Valider toutes les règles d'un coup** (depuis une session SSH normale, puis `sudo`) :
+
+```bash
+sudo bash test-regles-auditd.sh            # socle + étendu
+sudo bash test-regles-auditd.sh --socle    # socle minimal uniquement
+```
+
+Pour chaque clé : règle chargée ? stimulus inoffensif joué → événement présent ? Bilan OK / ECHEC / IGNORE,
+plus l'état du démon (`lost 0`) et l'arrivée de l'événement dans `/syslog/` sur le collecteur.
+Une capture de ce bilan est une bonne preuve pour l'oral et le rapport.
+
 Ne **pas** mettre `-e 2` (règles verrouillées jusqu'au reboot) pendant le TP : à citer comme bonne pratique de prod.
 
 ## Ce que fait notre configuration (en une phrase par règle)

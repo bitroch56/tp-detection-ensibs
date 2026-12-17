@@ -33,6 +33,7 @@ Configuration du binôme 2 (Workzone 48) : laboratoire isolé en `192.168.2.0/24
 | `windows/sysmon/` | Configuration Sysmon : socle APT-H2G2 + couverture étendue, règles marquées `[SOCLE]` / `[ETENDU]` |
 | `windows/nxlog/` | NXLog en JSON, RFC 5424 vers le collecteur : canaux du socle + canaux étendus (Defender, Kerberos, tâches, WMI, RDP…) |
 | `linux/auditd/` | Règles auditd mappées ATT&CK (DEBIAN-13-CLI-2 et collecteur) : socle + couverture étendue |
+| `linux/test-regles-auditd.sh` | Script de validation : joue un stimulus par règle auditd et vérifie l'événement |
 | `linux/syslog-ng/` | Client Debian, serveur collecteur, sonde Suricata |
 | `linux/logrotate/` | Rotation et archivage compressé + chiffré (GPG) des journaux centralisés |
 | `splunk/forwarder/` | `inputs.conf` et `outputs.conf` de l'Universal Forwarder |
