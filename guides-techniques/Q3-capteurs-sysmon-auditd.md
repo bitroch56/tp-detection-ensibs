@@ -29,6 +29,20 @@ Complément PowerShell (Event ID 4104 = contenu des scripts, Sysmon ne le fourni
 reg add HKLM\SOFTWARE\Policies\Microsoft\Windows\PowerShell\ScriptBlockLogging /v EnableScriptBlockLogging /t REG_DWORD /d 1 /f
 ```
 
+**Valider toutes les règles Windows d'un coup** (PowerShell administrateur, sur winserver2022-2) :
+
+```powershell
+powershell -ExecutionPolicy Bypass -File .\test-regles-windows.ps1          # socle + étendu
+powershell -ExecutionPolicy Bypass -File .\test-regles-windows.ps1 -Socle   # socle uniquement
+```
+
+Il vérifie l'état de Sysmon (service + pilote noyau), le Script Block Logging et l'audit 4688, puis joue
+un stimulus inoffensif par règle : EID 1, PowerShell enfant d'un faux `winword.exe`, 4104, accès à LSASS
+(handle ouvert puis refermé, **sans dump**), connexion SSH vers la Debian (EID 3), fichiers Downloads et `.dmp`
+(EID 11), clé Run et tâche planifiée (EID 13, 4698), 4688 ; en étendu : DNS, tube PsExec, suppression,
+clés ScriptBlockLogging / WDigest réécrites à l'identique. Termine par NXLog (service, connexion au collecteur
+sur 601, erreurs). Defender peut signaler le test LSASS : c'est le comportement surveillé.
+
 ## À faire : Linux (sur les deux machines)
 
 ```bash
