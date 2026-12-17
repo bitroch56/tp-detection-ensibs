@@ -13,9 +13,16 @@
 ## Resultat : OK / ECHEC / IGNORE (outil absent, regle non chargee en --socle).
 ## Code retour : 0 si aucun ECHEC, 1 sinon.
 ##
-## Effets de bord : uniquement des fichiers temporaires (supprimes a la fin)
-## et des "touch -c" sur des fichiers de configuration (date de modification
-## mise a jour, contenu inchange). Aucun service n'est arrete ou modifie.
+## Effets de bord : uniquement des fichiers temporaires (supprimes a la fin).
+## Les fichiers de configuration surveilles sont ouverts en ecriture SANS
+## rien y ecrire (": >> fichier") : contenu et date de modification
+## inchanges. Pour un repertoire surveille, un fichier cache vide y est cree
+## puis supprime aussitot. Aucun service n'est arrete ou modifie.
+##
+## Pourquoi pas "touch -c" : il ne fait qu'un appel utimensat (changement de
+## date), qui n'appartient pas aux classes "w" (ouverture en ecriture) ni
+## "a" (droits, proprietaire, attributs) de "-p wa". Une regle -w ... -p wa
+## correcte ne voit donc PAS un "touch -c" : le test serait faux.
 ##
 ## Pourquoi "sudo" depuis une session SSH : la plupart des regles filtrent
 ## sur auid>=1000 (utilisateur reellement connecte). Lance depuis une console
@@ -110,6 +117,19 @@ tester() {
     fi
 }
 
+## ecrire_sans_modifier CIBLE : declenche une regle "-w CIBLE -p wa".
+##   fichier    : ouverture en ecriture (O_APPEND) sans rien ecrire ;
+##   repertoire : creation puis suppression d'un fichier cache vide.
+ecrire_sans_modifier() {
+    [ -e "$1" ] || return 1          # ne jamais creer un fichier absent
+    if [ -d "$1" ]; then
+        local f="$1/.auditd-test-$ID_TEST"
+        : > "$f" && rm -f -- "$f"
+    else
+        : >> "$1"
+    fi
+}
+
 ## avec_outil OUTIL : l'outil est-il installe ? Sinon IGNORE.
 avec_outil() { command -v "$1" >/dev/null 2>&1; }
 
@@ -170,30 +190,36 @@ tester socle exec "commande lancee par l'utilisateur ${UTILISATEUR:-?}" 'exe="/u
     en_utilisateur /usr/bin/env true
 
 ## T1021.004 : preparation SSH (cle sshd_config) - date de modification seulement
-tester socle sshd_config "modification de /etc/ssh/sshd_config (touch)" "" \
-    touch -c /etc/ssh/sshd_config
+tester socle sshd_config "modification de /etc/ssh/sshd_config (ouverture en ecriture)" "" \
+    ecrire_sans_modifier /etc/ssh/sshd_config
 
 ## Comptes et privileges
-tester socle passwd   "modification de /etc/passwd (touch)"  "" touch -c /etc/passwd
-tester socle shadow   "modification de /etc/shadow (touch)"  "" touch -c /etc/shadow
-tester socle sudoers  "modification de /etc/sudoers (touch)" "" touch -c /etc/sudoers
+tester socle passwd   "modification de /etc/passwd (ouverture en ecriture)"  "" ecrire_sans_modifier /etc/passwd
+tester socle shadow   "modification de /etc/shadow (ouverture en ecriture)"  "" ecrire_sans_modifier /etc/shadow
+tester socle sudoers  "modification de /etc/sudoers (ouverture en ecriture)" "" ecrire_sans_modifier /etc/sudoers
 
 ## Persistance
-tester socle cron    "modification de /etc/crontab (touch)"        "" touch -c /etc/crontab
-tester socle systemd "modification de /etc/systemd/system (touch)" "" touch -c /etc/systemd/system
+tester socle cron    "modification de /etc/crontab (ouverture en ecriture)"        "" ecrire_sans_modifier /etc/crontab
+tester socle systemd "modification de /etc/systemd/system (ouverture en ecriture)" "" ecrire_sans_modifier /etc/systemd/system
 
 ## Auto-protection du capteur
-tester socle audit_config "modification de /etc/audit/auditd.conf (touch)" "" touch -c /etc/audit/auditd.conf
+tester socle audit_config "modification de /etc/audit/auditd.conf (ouverture en ecriture)" "" ecrire_sans_modifier /etc/audit/auditd.conf
 tester socle audit_tools  "execution de auditctl" "" auditctl -s
 
-## T1021.004 : session SSH (USER_LOGIN, natif via PAM, aucune regle).
-## On ne peut pas ouvrir de session ici : on verifie qu'il en existe une
-## trace recente (celle de la connexion qui lance ce script).
-if LC_ALL=C ausearch -m USER_LOGIN -ts today 2>/dev/null | grep -q "res=success"; then
-    ok "[socle] USER_LOGIN : session SSH journalisee aujourd'hui (natif PAM)"
+## T1021.004 : session SSH (natif via PAM, aucune regle). On ne peut pas
+## ouvrir de session ici : on verifie qu'il en existe une trace recente
+## (celle de la connexion qui lance ce script).
+## Les enregistrements USER_AUTH (authentification) et USER_START (ouverture
+## de session) sont ecrits par PAM. USER_LOGIN n'existe que si sshd est
+## compile avec le support audit, ce qui n'est pas le cas des paquets
+## Debian/Ubuntu : on accepte les trois.
+SESSIONS_SSH="$(LC_ALL=C ausearch -m USER_AUTH,USER_START,USER_LOGIN -ts today 2>/dev/null | grep 'terminal=ssh' | grep 'res=success')"
+if [ -n "$SESSIONS_SSH" ]; then
+    TYPES="$(grep -o '^type=[A-Z_]*' <<<"$SESSIONS_SSH" | sort -u | tr '\n' ' ')"
+    ok "[socle] session SSH journalisee aujourd'hui (natif PAM : ${TYPES% })"
 else
-    echec "[socle] USER_LOGIN : aucune session SSH journalisee aujourd'hui" \
-        "se connecter en SSH puis relancer ; verifier : sudo ausearch -m USER_LOGIN -ts today -i"
+    echec "[socle] aucune session SSH journalisee aujourd'hui" \
+        "se connecter en SSH puis relancer ; verifier : sudo ausearch -m USER_AUTH,USER_START -ts today -i"
 fi
 
 ## =========================================================================
@@ -221,13 +247,13 @@ tester etendu perm_mod    "chmod sur un fichier"    "" chmod 600 "$FICHIER_DROIT
 tester etendu user_emulation "commande lancee via sudo (auid != uid)" 'exe="/usr/bin/env"' /usr/bin/env true
 
 ## Comptes, PAM, chargeur, reseau, journaux (date de modification seulement)
-tester etendu identity      "modification de /etc/group (touch)"       "" touch -c /etc/group
-tester etendu pam           "modification de /etc/pam.d (touch)"       "" touch -c /etc/pam.d
-tester etendu shell_profile "modification de /etc/profile (touch)"     "" touch -c /etc/profile
-tester etendu libpath       "modification de /etc/ld.so.conf (touch)"  "" touch -c /etc/ld.so.conf
-tester etendu network_modifications "modification de /etc/hosts (touch)" "" touch -c /etc/hosts
-tester etendu log_config    "modification de /etc/syslog-ng (touch)"   "" touch -c /etc/syslog-ng
-tester etendu sysctl        "modification de /etc/sysctl.d (touch)"    "" touch -c /etc/sysctl.d
+tester etendu identity      "modification de /etc/group (ouverture en ecriture)"       "" ecrire_sans_modifier /etc/group
+tester etendu pam           "modification de /etc/pam.d (ouverture en ecriture)"       "" ecrire_sans_modifier /etc/pam.d
+tester etendu shell_profile "modification de /etc/profile (ouverture en ecriture)"     "" ecrire_sans_modifier /etc/profile
+tester etendu libpath       "modification de /etc/ld.so.conf (ouverture en ecriture)"  "" ecrire_sans_modifier /etc/ld.so.conf
+tester etendu network_modifications "modification de /etc/hosts (ouverture en ecriture)" "" ecrire_sans_modifier /etc/hosts
+tester etendu log_config    "modification de /etc/syslog-ng (ouverture en ecriture)"   "" ecrire_sans_modifier /etc/syslog-ng
+tester etendu sysctl        "modification de /etc/sysctl.d (ouverture en ecriture)"    "" ecrire_sans_modifier /etc/sysctl.d
 
 ## Modules noyau : simulation (-n), aucun module n'est charge
 ## /usr/sbin/modprobe est souvent un lien symbolique vers kmod : une regle

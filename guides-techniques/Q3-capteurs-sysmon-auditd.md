@@ -81,7 +81,7 @@ ci-dessous, liées au rapport) et **[ETENDU]** (couverture large, détaillée da
 | `exec` | commandes lancées par un vrai utilisateur (`auid>=1000`) | exécution (T1059) |
 | `sshd_config`, `cron`, `systemd`, `passwd`, `shadow`, `sudoers` | modifications de ces fichiers | persistance, comptes, privilèges |
 | `audit_tampering`, `audit_config` | toucher aux logs ou à la config d'audit | effacement de traces (T1070) |
-| *(aucune)* | session SSH : `USER_LOGIN` est **natif** (PAM) | SSH latéral (T1021.004) |
+| *(aucune)* | session SSH : `USER_AUTH` / `USER_START` sont **natifs** (PAM) | SSH latéral (T1021.004) |
 | `recon`, `susp_tools`, `priv_esc`, `kernel_modules`, `exec_from_tmp`… | `[ETENDU]` : découverte, wget/nc, sudo, rootkits, exécution depuis /tmp… | couverture large (voir Configs-fusionnees) |
 
 ## Tests du socle minimal (à montrer au prof)
@@ -92,7 +92,7 @@ Pour chaque test : la commande + l'événement produit + la règle qui le génè
 | --- | --- | --- | --- |
 | PowerShell lancé par Office | voir ci-dessous | Sysmon **EID 1**, `ParentImage=...winword.exe`, `Image=...powershell.exe` | `EID1 ProcessCreate` |
 | Accès mémoire LSASS | voir ci-dessous | Sysmon **EID 10**, `TargetImage=...lsass.exe`, `GrantedAccess=0x1fffff` ou `0x1410` | `EID10 LSASS access` |
-| Session SSH | `ssh lade@192.168.2.10` depuis le Windows | auditd **`USER_LOGIN`** `addr=192.168.2.30 res=success` | aucune (natif) |
+| Session SSH | `ssh lade@192.168.2.10` depuis le Windows | auditd **`USER_START`** (et `USER_AUTH`) `addr=192.168.2.30 terminal=ssh res=success` | aucune (natif) |
 | Fichier caché /tmp | `touch /tmp/.h2g2` | auditd **`SYSCALL key=tmp_write`** + **`PATH name=/tmp/.h2g2 nametype=CREATE`** | `-F dir=/tmp -F perm=wa -k tmp_write` |
 | tcpdump | `sudo tcpdump -i any -c 5` | **`SYSCALL execve key=t1040_capture`** + **`SYSCALL socket a0=0x11 key=t1040_afpacket`** | `-k t1040_capture`, `-k t1040_afpacket` |
 
@@ -117,7 +117,7 @@ Remove-Item C:\Temp\l.dmp -ErrorAction SilentlyContinue
 **Linux** :
 
 ```bash
-sudo ausearch -m USER_LOGIN -ts recent -i              # session SSH
+sudo ausearch -m USER_AUTH,USER_START -ts recent -i    # session SSH (pas de USER_LOGIN : sshd Debian compilé sans audit)
 touch /tmp/.h2g2 && sudo ausearch -k tmp_write -i | tail -20
 sudo tcpdump -i any -c 5 -w /tmp/x.pcap
 sudo ausearch -k t1040_capture -i | tail -5
@@ -147,7 +147,7 @@ Version courte ; pour chaque technique, citer la *Detection Strategy* (DETxxxx) 
 | T1003.001 LSASS (DET0363) | Process Access | Sysmon 10 | `EID10 LSASS access` | C |
 | | File Creation (`.dmp`) | Sysmon 11 | `EID11 FileCreate` (`.dmp`) | C |
 | | Registry (WDigest) | Sysmon 13 | `EID12-14 Persistence` (`UseLogonCredential`) | C |
-| T1021.004 SSH (DET0596) | Logon Session Creation | auditd `USER_LOGIN` | natif | C |
+| T1021.004 SSH (DET0596) | Logon Session Creation | auditd `USER_START` / `USER_AUTH` | natif | C |
 | | Network Traffic Flow | Sysmon 3 côté Windows, Suricata | `EID3` | P |
 | T1564.001 Fichier caché (DET0032) | File Creation | auditd `PATH nametype=CREATE` | `tmp_write` | C (sous /tmp) |
 | T1040 Sniffing (DET0314) | Process Creation | auditd execve | `t1040_capture` | C |

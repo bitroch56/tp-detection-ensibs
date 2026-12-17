@@ -74,7 +74,7 @@ basculer toute la création de processus en liste blanche.
 | --- | --- | --- | --- |
 | PowerShell lancé par une application bureautique | Sysmon EID 1 (+ EID 7, PowerShell 4104) | `EID1 ProcessCreate`, `EID7 Office loads PowerShell` | `T1059.001-office-spawns-interpreter.spl` |
 | Accès à la mémoire de LSASS | Sysmon EID 10 | `EID10 LSASS access` | `T1003.001-lsass-process-access.spl` |
-| Ouverture de session SSH | auditd `USER_LOGIN` (natif, via PAM) + journal sshd | aucune règle nécessaire | `T1021.004-ssh-lateral-movement.spl` |
+| Ouverture de session SSH | auditd `USER_AUTH` / `USER_START` (natifs, via PAM) + journal sshd | aucune règle nécessaire | `T1021.004-ssh-lateral-movement.spl` |
 | Fichier caché dans `/tmp/` | auditd `SYSCALL` + `PATH nametype=CREATE` | `-F dir=/tmp -F perm=wa -k tmp_write` | `T1564.001-hidden-file-tmp.spl` |
 | Exécution de tcpdump | auditd `SYSCALL` execve + socket AF_PACKET | `-k t1040_capture`, `-k t1040_afpacket` | `T1040-network-capture-afpacket.spl` |
 | Code fonction Modbus 0x5A | Suricata, alerte EVE | `sid:9000001` dans `local.rules` | dashboard `detection-ot-modbus.xml` |

@@ -34,7 +34,7 @@ Champs CIM (montrer quelques-uns dans un événement) :
 | --- | --- | --- |
 | Endpoint.Processes | dest, user, process_name, parent_process_name, process | Sysmon 1, auditd execve |
 | Endpoint.Filesystem | file_name, file_path | Sysmon 11, auditd PATH |
-| Authentication | src, dest, user, action | 4624/4625, sshd, USER_LOGIN |
+| Authentication | src, dest, user, action | 4624/4625, sshd, USER_AUTH / USER_START |
 | Network_Traffic / IDS | src_ip, dest_ip, dest_port, signature | Sysmon 3, Suricata |
 
 ## Ce qu'on dit au prof

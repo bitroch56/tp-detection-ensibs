@@ -70,10 +70,12 @@
 ## 5. Socle : ouverture de session SSH (T1021.004 / T1078.003)      [SOCLE]
 ## =========================================================================
 ## AUCUNE regle n'est necessaire : sshd, via PAM, ecrit nativement dans
-## audit.log les enregistrements USER_AUTH, USER_ACCT, CRED_ACQ, USER_LOGIN
-## et USER_START, avec addr= (IP source) et acct= (compte). C'est
-## USER_LOGIN res=success addr=192.168.2.30 qui prouve la session depuis
-## le poste Windows. Les regles ci-dessous couvrent la preparation :
+## audit.log les enregistrements USER_AUTH, USER_ACCT, CRED_ACQ et
+## USER_START, avec addr= (IP source), acct= (compte) et terminal=ssh. C'est
+## USER_START res=success addr=192.168.2.30 qui prouve la session depuis le
+## poste Windows. USER_LOGIN n'apparait que si sshd est compile avec le
+## support audit, ce qui n'est pas le cas des paquets Debian/Ubuntu.
+## Les regles ci-dessous couvrent la preparation :
 -w /etc/ssh/sshd_config -p wa -k sshd_config
 -w /etc/ssh/sshd_config.d -p wa -k sshd_config
 -w /root/.ssh -p wa -k ssh_keys

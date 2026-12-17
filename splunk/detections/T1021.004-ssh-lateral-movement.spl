@@ -4,7 +4,8 @@
 # cidrmatch classe l'IP proprement, plutot qu'un like sur une chaine.
 # Source : journal sshd (sous Debian 13, programme "sshd-session", que le
 # terme de recherche sshd couvre). Preuve complementaire cote auditd :
-# type=USER_LOGIN res=success addr=192.168.2.30.
+# type=USER_START terminal=ssh res=success addr=192.168.2.30 (PAM ; pas de
+# USER_LOGIN : sshd Debian est compile sans support audit).
 # Summiting the Pyramid : 3A (journal applicatif de sshd)
 # Faux positifs attendus : administration legitime depuis ce poste
 # Reponse : verifier l'acces LSASS sur winserver2022-2 juste avant la session

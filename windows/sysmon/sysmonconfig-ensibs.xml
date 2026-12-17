@@ -58,7 +58,7 @@
     <!-- ===================================================================
          EID 3 - NetworkConnect
          [SOCLE]  ssh.exe / port 22 : cote SOURCE du mouvement lateral
-                  Windows -> Debian (T1021.004), correle avec le USER_LOGIN
+                  Windows -> Debian (T1021.004), correle avec le USER_START
                   auditd cote cible. PowerShell : telechargement ou C2 apres
                   l'ouverture du document. Port 502 : un poste Windows ne
                   doit jamais parler Modbus.
