@@ -19,8 +19,16 @@
 ##
 ## Ne jamais ajouter de regle dans /var/lib/suricata/rules/suricata.rules :
 ## suricata-update reecrit ce fichier entierement.
+##
+## suricata.yaml, a verifier sur la sonde :
+##   af-packet: - interface: <interface de capture, sans IP>  (port miroir span-sonde-2)
+##   HOME_NET: "[192.168.2.0/24]"
+##   outputs > eve-log > types : garder "- alert" et "- flow", ajouter "- modbus"
+##   app-layer > protocols > modbus > enabled: yes   (une ligne EVE par requete
+##     Modbus, utile au dashboard ; la regle ci-dessous n'en depend pas)
+## Test : sudo suricata -T -c /etc/suricata/suricata.yaml -v
 
-alert tcp any any -> 192.168.0.50 502 (msg:"OT UMAS - code fonction 0x5A sur Modbus/TCP"; \
+alert tcp any any -> 192.168.2.50 502 (msg:"OT UMAS - code fonction 0x5A sur Modbus/TCP"; \
   flow:to_server,established; dsize:>7; \
   content:"|00 00|"; offset:2; depth:2; \
   content:"|5A|"; offset:7; depth:1; \

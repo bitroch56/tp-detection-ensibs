@@ -1,5 +1,5 @@
 title: Acces memoire LSASS
-id: 7a1c2b40-0000-4000-8000-ensibs000001
+id: 5c3e9f0a-7d41-4b6e-9a2c-1f8e4d6b2a71
 status: experimental
 description: Un processus ouvre un handle en lecture memoire sur lsass.exe
 references:

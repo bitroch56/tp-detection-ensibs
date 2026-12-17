@@ -1,16 +1,33 @@
-# T1564.001 - Hide Artifacts: Hidden Files and Directories
-# Summiting the Pyramid : 2K
-# Observable fragile assume : l'attaquant peut ecrire ailleurs ou sans point.
-# Regle de contexte, pas regle de verite.
-# Prerequis auditd : -w /tmp -p wa -k tmp_write
+# T1564.001 - Hide Artifacts: Hidden Files and Directories (socle minimal Linux)
+# Marqueur du rapport : /tmp/.h2g2, exclusif a APT-H2G2.
+# Capteur : auditd, regle "-F dir=/tmp -F perm=wa ... -k tmp_write"
+# Summiting the Pyramid : 2K (le nom est trivial a changer)
+# Faux positifs attendus : fichiers de verrou ou caches d'outils (.X11-unix...)
+# Reponse : rechercher la session d'origine (auid, ses) et la source SSH
+#
+# Un evenement auditd est reparti sur plusieurs lignes partageant le meme
+# identifiant msg=audit(horodatage:numero) : SYSCALL (cle, auid, exe),
+# CWD (repertoire courant) et PATH (nom cree). On les regroupe par cet
+# identifiant : la cle tmp_write garantit que le fichier est sous /tmp,
+# meme si l'attaquant a fait "cd /tmp ; touch .h2g2" (nom relatif).
 
-index=superinfra sourcetype=os_linux type=PATH
-| rex field=_raw "name=\"(?<file_path>[^\"]+)\""
-| where match(file_path, "^/tmp/\.[^/]+$")
-| rex field=_raw "auid=(?<auid>\d+)"
-| stats count, values(file_path) AS files, min(_time) AS firstTime, max(_time) AS lastTime
+index=superinfra sourcetype=os_linux auditd (type=SYSCALL key="tmp_write") OR (type=PATH nametype=CREATE)
+| rex field=_raw "msg=audit\((?<audit_id>[^)]+)\)"
+| rex field=_raw "type=PATH .*?name=\"(?<file_path>[^\"]+)\""
+| rex field=_raw "type=SYSCALL .*?auid=(?<auid>\d+)"
+| rex field=_raw "type=SYSCALL .*?exe=\"(?<process_path>[^\"]+)\""
+| rex field=_raw "type=SYSCALL .*?key=\"(?<audit_key>[^\"]+)\""
+| stats values(audit_key) AS audit_key, values(file_path) AS file_path,
+        values(auid) AS auid, values(process_path) AS process_path, min(_time) AS _time
+        by host, audit_id
+| where audit_key="tmp_write"
+| mvexpand file_path
+| where match(file_path, "(^|/)\.[^/]+$")
+| eval marqueur_h2g2 = if(match(file_path, "(^|/)\.h2g2$"), "OUI - signature APT-H2G2", "non")
+| stats count, values(file_path) AS files, values(process_path) AS process,
+        values(marqueur_h2g2) AS marqueur_h2g2, min(_time) AS firstTime, max(_time) AS lastTime
         by host, auid
 | eval incident_name = "Fichier cache cree dans /tmp"
-| eval incident_severity = "Medium"
+| eval incident_severity = if(marqueur_h2g2="OUI - signature APT-H2G2", "Critical", "Medium")
 | eval rule_tags = "attack.defense_evasion,attack.t1564.001"
 | convert ctime(firstTime) ctime(lastTime)

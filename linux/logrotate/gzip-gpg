@@ -1,0 +1,8 @@
+#!/bin/sh
+## /usr/local/sbin/gzip-gpg - compresscmd de logrotate.
+## Lit le journal sur l'entree standard, ecrit sur la sortie standard
+## l'archive compressee puis chiffree pour la cle archive-logs@ensibs.
+## Les options passees par logrotate (-9 par defaut) sont ignorees.
+set -e
+gzip -9 -c | gpg --batch --yes --trust-model always \
+                 --encrypt --recipient archive-logs@ensibs

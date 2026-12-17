@@ -28,6 +28,36 @@
   </row>
   <row>
     <panel>
+      <title>Alerte 0x5A mise en regard du trafic Modbus legitime</title>
+      <chart>
+        <search>
+          <query>index=nids sourcetype=suricata_eve (event_type=alert alert.signature_id=9000001) OR (event_type=flow dest_port=502) OR event_type=modbus
+| eval type_echange=case(event_type=="alert", "Alerte 0x5A (UMAS)", event_type=="modbus", "Requete Modbus", true(), "Session Modbus/TCP")
+| timechart span=1m count by type_echange</query>
+          <earliest>-4h</earliest>
+          <latest>now</latest>
+        </search>
+        <option name="charting.chart">column</option>
+        <option name="charting.chart.stackMode">stacked</option>
+      </chart>
+    </panel>
+    <panel>
+      <title>Ratio : alertes / echanges Modbus observes</title>
+      <table>
+        <search>
+          <query>index=nids sourcetype=suricata_eve dest_port=502
+| stats count(eval(event_type=="alert")) AS alertes_0x5A,
+        count(eval(event_type=="flow")) AS sessions_modbus,
+        count(eval(event_type=="modbus")) AS requetes_modbus
+        by src_ip, dest_ip</query>
+          <earliest>-24h</earliest>
+          <latest>now</latest>
+        </search>
+      </table>
+    </panel>
+  </row>
+  <row>
+    <panel>
       <title>Detail des alertes Modbus</title>
       <table>
         <search>

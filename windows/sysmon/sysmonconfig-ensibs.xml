@@ -1,0 +1,147 @@
+<!--
+  Configuration Sysmon - TP detection ENSIBS (APT-H2G2)
+  Cible : winserver2022-2 (192.168.2.30), Sysmon 15.x (schema 4.90)
+
+  Configuration AUTONOME, deployable telle quelle. Elle est volontairement
+  plus etroite qu'une base publique : chaque bloc repond a un comportement
+  du rapport CTI ou du socle minimal de l'enonce, pour garder une volumetrie
+  defendable (Q3 bis). Bases publiques de reference pour aller plus loin :
+  SwiftOnSecurity/sysmon-config et olafhartong/sysmon-modular.
+
+  Si vous partez d'une base publique, NE COPIEZ PAS un bloc ProcessCreate
+  "include" dedans : la base journalise ProcessCreate en mode "exclude"
+  (tout sauf le bruit) et un include ajoute la ferait basculer en
+  "seulement ce qui matche". Ajoutez seulement les blocs ProcessAccess,
+  ImageLoad, FileCreate et RegistryEvent ci-dessous.
+
+  Installation (PowerShell administrateur) :
+    .\Sysmon64.exe -accepteula -i sysmonconfig-ensibs.xml
+    .\Sysmon64.exe -c sysmonconfig-ensibs.xml    # recharger apres modification
+    .\Sysmon64.exe -c                            # afficher la config active
+  Journal : Microsoft-Windows-Sysmon/Operational
+-->
+<Sysmon schemaversion="4.90">
+  <HashAlgorithms>sha256,imphash</HashAlgorithms>
+  <CheckRevocation>False</CheckRevocation>
+  <EventFiltering>
+
+    <!-- Event ID 1 - ProcessCreate : TOUT est journalise (exclude vide).
+         Socle minimal : PowerShell lance par une application bureautique
+         (T1566.001 -> T1059.001). La filiation se lit dans ParentImage /
+         ParentCommandLine : le filtrage parent/enfant est fait dans Splunk,
+         pas ici, pour ne rien perdre. Necessaire aussi pour Q6
+         (ENSIBS=True sur les Event ID 1) et pour les tests Atomic Red Team. -->
+    <RuleGroup name="EID1 ProcessCreate" groupRelation="or">
+      <ProcessCreate onmatch="exclude">
+      </ProcessCreate>
+    </RuleGroup>
+
+    <!-- Event ID 3 - NetworkConnect : uniquement ce qui sert le scenario.
+         ssh.exe / port 22 : cote SOURCE du mouvement lateral Windows ->
+         Debian (T1021.004), correle avec le USER_LOGIN auditd cote cible.
+         PowerShell : telechargement ou C2 apres l'ouverture du document.
+         Port 502 : une machine Windows ne doit jamais parler Modbus. -->
+    <RuleGroup name="EID3 NetworkConnect" groupRelation="or">
+      <NetworkConnect onmatch="include">
+        <Image condition="end with">\ssh.exe</Image>
+        <Image condition="end with">\powershell.exe</Image>
+        <Image condition="end with">\pwsh.exe</Image>
+        <DestinationPort condition="is">22</DestinationPort>
+        <DestinationPort condition="is">502</DestinationPort>
+      </NetworkConnect>
+    </RuleGroup>
+
+    <!-- Event ID 7 - ImageLoad : PowerShell charge DANS un processus Office
+         (System.Management.Automation, CLR, AMSI). C'est le contournement de
+         la regle parent/enfant : la macro execute du PowerShell sans lancer
+         powershell.exe. Restreint aux processus Office pour la volumetrie. -->
+    <RuleGroup name="EID7 Office loads PowerShell" groupRelation="and">
+      <ImageLoad onmatch="include">
+        <Image condition="contains any">\winword.exe;\excel.exe;\powerpnt.exe;\outlook.exe</Image>
+        <ImageLoaded condition="contains any">System.Management.Automation;\clr.dll;\amsi.dll</ImageLoaded>
+      </ImageLoad>
+    </RuleGroup>
+
+    <!-- Event ID 8 - CreateRemoteThread : faible volume, injection de code. -->
+    <RuleGroup name="EID8 CreateRemoteThread" groupRelation="or">
+      <CreateRemoteThread onmatch="exclude">
+      </CreateRemoteThread>
+    </RuleGroup>
+
+    <!-- Event ID 10 - ProcessAccess : socle minimal, acces a la memoire de
+         LSASS (T1003.001, data component "Process Access").
+         Seul le masque 0x1000 (PROCESS_QUERY_LIMITED_INFORMATION, aucun
+         droit de lecture memoire) est exclu : c'est l'essentiel du bruit
+         legitime. Tout masque contenant PROCESS_VM_READ (0x10) reste vu ;
+         le tri fin est fait dans Splunk (bit_and sur GrantedAccess). -->
+    <RuleGroup name="EID10 LSASS access" groupRelation="or">
+      <ProcessAccess onmatch="include">
+        <TargetImage condition="is">C:\Windows\system32\lsass.exe</TargetImage>
+      </ProcessAccess>
+    </RuleGroup>
+    <RuleGroup name="EID10 LSASS noise" groupRelation="or">
+      <ProcessAccess onmatch="exclude">
+        <GrantedAccess condition="is">0x1000</GrantedAccess>
+      </ProcessAccess>
+    </RuleGroup>
+
+    <!-- Event ID 11 - FileCreate : la piece jointe et ce qu'elle depose.
+         Content.Outlook / Downloads : document ouvert par la victime (T1204.002).
+         Startup : persistance au demarrage (T1547.001), cf. enonce.
+         Scripts deposes (.ps1, .bat, .vbs, .hta). -->
+    <RuleGroup name="EID11 FileCreate" groupRelation="or">
+      <FileCreate onmatch="include">
+        <TargetFilename condition="contains">\Content.Outlook\</TargetFilename>
+        <TargetFilename condition="contains">\INetCache\</TargetFilename>
+        <TargetFilename condition="contains">\Downloads\</TargetFilename>
+        <TargetFilename condition="contains">\Start Menu\Programs\Startup\</TargetFilename>
+        <TargetFilename condition="end with">.ps1</TargetFilename>
+        <TargetFilename condition="end with">.bat</TargetFilename>
+        <TargetFilename condition="end with">.vbs</TargetFilename>
+        <TargetFilename condition="end with">.hta</TargetFilename>
+      </FileCreate>
+    </RuleGroup>
+
+    <!-- Event ID 12/13/14 - Registre : execution a chaque demarrage.
+         Run / RunOnce (T1547.001), taches planifiees via TaskCache, ecrites
+         quelle que soit la methode de creation de la tache (T1053.005),
+         services (T1543.003). -->
+    <RuleGroup name="EID12-14 Persistence" groupRelation="or">
+      <RegistryEvent onmatch="include">
+        <TargetObject condition="contains">\CurrentVersion\Run</TargetObject>
+        <TargetObject condition="contains">\CurrentVersion\Schedule\TaskCache\Tree</TargetObject>
+        <TargetObject condition="contains">\CurrentVersion\Schedule\TaskCache\Tasks</TargetObject>
+        <TargetObject condition="end with">\ImagePath</TargetObject>
+        <TargetObject condition="contains">\Winlogon\Userinit</TargetObject>
+        <TargetObject condition="contains">\Winlogon\Shell</TargetObject>
+      </RegistryEvent>
+    </RuleGroup>
+
+    <!-- Event ID 19/20/21 - WMI : persistance WMI, volume quasi nul. -->
+    <RuleGroup name="EID19-21 WMI" groupRelation="or">
+      <WmiEvent onmatch="exclude">
+      </WmiEvent>
+    </RuleGroup>
+
+    <!-- Event ID 25 - ProcessTampering : process hollowing, volume quasi nul. -->
+    <RuleGroup name="EID25 ProcessTampering" groupRelation="or">
+      <ProcessTampering onmatch="exclude">
+      </ProcessTampering>
+    </RuleGroup>
+
+    <!-- Tout le reste est explicitement desactive (include vide) : un type
+         d'evenement absent de la configuration peut etre journalise par
+         defaut. Ici chaque type actif est un choix justifie. -->
+    <RuleGroup name="" groupRelation="or"><FileCreateTime onmatch="include"/></RuleGroup>
+    <RuleGroup name="" groupRelation="or"><ProcessTerminate onmatch="include"/></RuleGroup>
+    <RuleGroup name="" groupRelation="or"><DriverLoad onmatch="include"/></RuleGroup>
+    <RuleGroup name="" groupRelation="or"><RawAccessRead onmatch="include"/></RuleGroup>
+    <RuleGroup name="" groupRelation="or"><FileCreateStreamHash onmatch="include"/></RuleGroup>
+    <RuleGroup name="" groupRelation="or"><PipeEvent onmatch="include"/></RuleGroup>
+    <RuleGroup name="" groupRelation="or"><DnsQuery onmatch="include"/></RuleGroup>
+    <RuleGroup name="" groupRelation="or"><FileDelete onmatch="include"/></RuleGroup>
+    <RuleGroup name="" groupRelation="or"><ClipboardChange onmatch="include"/></RuleGroup>
+    <RuleGroup name="" groupRelation="or"><FileDeleteDetected onmatch="include"/></RuleGroup>
+
+  </EventFiltering>
+</Sysmon>

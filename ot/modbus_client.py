@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Client Modbus/TCP du TP : trafic legitime, puis trame UMAS 0x5A.
 
-A executer depuis DEBIAN-13-CLI, qui joue le role de la machine compromise.
+A executer depuis DEBIAN-13-CLI-2, qui joue le role de la machine compromise.
 L'automate simule ne connait pas le code fonction 0x5A et repond par une
 exception "illegal function" : c'est normal, seule compte la presence de la
 requete sur le reseau, ou la sonde Suricata l'observe.
@@ -13,7 +13,7 @@ import struct
 import sys
 import time
 
-PLC = sys.argv[1] if len(sys.argv) > 1 else "192.168.0.50"
+PLC = sys.argv[1] if len(sys.argv) > 1 else "192.168.2.50"
 PORT = 502
 UNIT = 1
 

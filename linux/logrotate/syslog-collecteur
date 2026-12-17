@@ -1,15 +1,35 @@
-## /etc/logrotate.d/syslog-collecteur
-## copytruncate : ne casse pas les descripteurs ouverts par syslog-ng
-## et par le Splunk Universal Forwarder.
+## /etc/logrotate.d/syslog-collecteur  (collecteur ubuntu-2)
+## Rotation + archivage compresse ET chiffre des journaux centralises
+## (bonus Q4 : "compression + chiffrement des logs stockes").
+##
+## copytruncate  : ne casse pas les descripteurs ouverts par syslog-ng et
+##                 par le Splunk UF (le fichier garde son inode).
+## delaycompress : la rotation la plus recente reste en clair une journee,
+##                 le temps que le UF finisse de la lire.
+## compresscmd   : logrotate envoie le journal sur l'entree standard du
+##                 script et ecrit sa sortie dans l'archive : gzip puis GPG.
+##
+## Mise en place (une fois) :
+##   sudo install -m 0755 gzip-gpg /usr/local/sbin/gzip-gpg
+##   sudo gpg --batch --passphrase '' --quick-gen-key archive-logs@ensibs default default never
+##   sudo logrotate -d /etc/logrotate.d/syslog-collecteur   # simulation
+##   sudo logrotate -f /etc/logrotate.d/syslog-collecteur   # rotation forcee
+## Lecture d'une archive :
+##   sudo gpg -d fichier.log-AAAAMMJJ.gz.gpg | zcat | less
+##
+## En production, la cle privee ne reste pas sur le collecteur : seule la
+## cle publique y est, et le dechiffrement se fait ailleurs.
 
 /syslog/*/*.log {
     daily
     rotate 14
-    compress
-    delaycompress
     missingok
     notifempty
     copytruncate
     dateext
+    compress
+    delaycompress
+    compresscmd /usr/local/sbin/gzip-gpg
+    compressext .gz.gpg
     su root root
 }

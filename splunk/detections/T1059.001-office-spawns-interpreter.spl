@@ -1,12 +1,18 @@
 # T1566.001 -> T1059.001 - Interpreteur lance par une application bureautique
+# (socle minimal Windows)
+# Capteur : Sysmon Event ID 1 (ProcessCreate), filiation ParentImage -> Image
 # Summiting the Pyramid : 3U
+# Faux positifs attendus : macros metier legitimes, complements Office
+# Reponse : recuperer le document (EID 11, Content.Outlook), isoler le poste
 # Limite assumee : la filiation parent-enfant se contourne (COM, WMI,
-# tache planifiee intermediaire, process hollowing). A completer par
-# l'Event ID 7 (chargement de clr.dll / amsi.dll) ou les Script Block logs.
+# tache planifiee intermediaire, PowerShell charge dans le processus Office).
+# Ce dernier cas est couvert par l'Event ID 7 (System.Management.Automation
+# charge par winword.exe) et par les Script Block logs (PowerShell 4104).
 
-index=superinfra sourcetype=os_windows EventCode=1
+index=superinfra sourcetype=os_windows (EventID=1 OR EventCode=1)
   ParentImage IN ("*\\winword.exe", "*\\excel.exe", "*\\powerpnt.exe", "*\\outlook.exe")
-  Image IN ("*\\powershell.exe", "*\\pwsh.exe", "*\\cmd.exe", "*\\wscript.exe", "*\\mshta.exe", "*\\rundll32.exe")
+  Image IN ("*\\powershell.exe", "*\\pwsh.exe", "*\\cmd.exe", "*\\wscript.exe", "*\\cscript.exe", "*\\mshta.exe", "*\\rundll32.exe")
+| fillnull value="-" User
 | stats count, values(CommandLine) AS cmd, min(_time) AS firstTime, max(_time) AS lastTime
         by host, User, ParentImage, Image
 | eval incident_name = "Interpreteur lance par une application bureautique"

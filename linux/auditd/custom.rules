@@ -1,9 +1,21 @@
 ## /etc/audit/rules.d/custom.rules
-## A deployer sur DEBIAN-13-CLI et sur le collecteur ubuntu.
+## A deployer sur DEBIAN-13-CLI-2 ET sur le collecteur ubuntu-2 (consigne Q3).
 ##   sudo augenrules --load && sudo auditctl -l
 ##
-## Note : -e 2 (mode immuable) n'est PAS active ici, pour pouvoir iterer
-## pendant le TP. En production, il se place en derniere ligne.
+## Base publique de reference : Neo23x0/auditd. Ce fichier n'en garde que ce
+## qui sert le scenario APT-H2G2, pour une volumetrie defendable (Q3 bis).
+##
+## ORDRE DES REGLES : pour un meme appel systeme, auditd s'arrete a la
+## PREMIERE regle qui correspond, et c'est sa cle (-k) qui est ecrite.
+## Les regles specifiques (tcpdump) doivent donc preceder la regle
+## generique sur execve, sinon leur cle n'apparait jamais dans Splunk.
+##
+## auid>=1000 -F auid!=unset : actions d'un utilisateur reellement connecte
+## (session SSH comprise, meme apres sudo). Exclut les demons systeme et le
+## Splunk UF du collecteur, qui ecrivent beaucoup dans /tmp.
+##
+## Note : -e 2 (mode immuable) n'est PAS active, pour pouvoir iterer pendant
+## le TP. En production, il se place en derniere ligne.
 
 ## --- Base ---
 -D
@@ -11,41 +23,50 @@
 --backlog_wait_time 60000
 -f 1
 
-## --- T1059 : execution de processus par un utilisateur reel ---
+## --- Socle : execution de tcpdump ou d'un outil de capture (T1040) ---
+## Observable fragile (nom et chemin de l'outil) : niveau 3 Summiting the Pyramid.
+-a always,exit -F arch=b64 -S execve,execveat -F exe=/usr/bin/tcpdump -k t1040_capture
+-a always,exit -F arch=b64 -S execve,execveat -F exe=/usr/bin/dumpcap -k t1040_capture
+-a always,exit -F arch=b64 -S execve,execveat -F exe=/usr/bin/tshark -k t1040_capture
+## Observable robuste (niveau 5K) : ouverture d'une socket AF_PACKET (a0=17),
+## indispensable a toute capture brute, quel que soit l'outil ou son nom.
+-a always,exit -F arch=b64 -S socket -F a0=17 -k t1040_afpacket
+-a always,exit -F arch=b32 -S socket -F a0=17 -k t1040_afpacket
+
+## --- Socle : fichier cache cree dans /tmp (T1564.001, marqueur .h2g2) ---
+## auditd ne filtre pas sur un motif de nom : on journalise les creations et
+## modifications sous /tmp par un utilisateur connecte, et la regle Splunk
+## isole les noms commencant par un point (enregistrement PATH, nametype=CREATE).
+-a always,exit -F dir=/tmp -F perm=wa -F auid>=1000 -F auid!=unset -k tmp_write
+
+## --- Execution de commandes par un utilisateur connecte (T1059.004) ---
+## Generique : APRES les regles execve specifiques ci-dessus.
 -a always,exit -F arch=b64 -S execve,execveat -F auid>=1000 -F auid!=unset -k exec
 -a always,exit -F arch=b32 -S execve,execveat -F auid>=1000 -F auid!=unset -k exec
 
-## --- T1040 : capture reseau ---
-## Version fragile (nom de l'outil) : niveau 3 sur Summiting the Pyramid.
--a always,exit -F arch=b64 -S execve -F exe=/usr/bin/tcpdump -k t1040_capture
--a always,exit -F arch=b64 -S execve -F exe=/usr/bin/dumpcap -k t1040_capture
--w /usr/bin/tcpdump -p x -k t1040_capture
-## Version robuste (niveau 5) : creation d'une socket AF_PACKET (a0=17),
-## obligatoire pour toute capture en mode promiscuite, quel que soit l'outil.
--a always,exit -F arch=b64 -S socket -F a0=17 -k t1040_afpacket
+## --- Socle : ouverture de session SSH (T1021.004 / T1078.003) ---
+## AUCUNE regle n'est necessaire : sshd, via PAM, ecrit nativement dans
+## audit.log les enregistrements USER_AUTH, USER_ACCT, CRED_ACQ, USER_LOGIN
+## et USER_START, avec addr= (IP source) et acct= (compte). C'est
+## USER_LOGIN res=success addr=192.168.2.30 qui prouve la session depuis
+## le poste Windows. Les regles ci-dessous couvrent la preparation :
+-w /etc/ssh/sshd_config -p wa -k sshd_config
+-w /etc/ssh/sshd_config.d -p wa -k sshd_config
+-w /root/.ssh -p wa -k ssh_keys
 
-## --- T1564.001 : fichiers caches dans /tmp ---
-## auditd ne sait pas filtrer sur un motif de nom : on journalise toutes
-## les ecritures, la regle Splunk isole les noms commencant par un point.
--w /tmp -p wa -k tmp_write
-
-## --- T1021.004 / T1078 : sessions et authentification ---
--w /var/log/lastlog -p wa -k logins
--w /var/run/utmp -p wa -k session
--w /etc/ssh/sshd_config -p rwxa -k sshd_config
--w /root/.ssh -p rwxa -k ssh_keys
--w /home -p wa -k home_write
-
-## --- T1053.003 / T1543.002 : persistance ---
+## --- Persistance (T1053.003 cron, T1543.002 systemd) ---
 -w /etc/crontab -p wa -k cron
 -w /etc/cron.d -p wa -k cron
+-w /var/spool/cron -p wa -k cron
 -w /etc/systemd/system -p wa -k systemd
 
-## --- T1136 / T1548.003 : comptes et privileges ---
+## --- Comptes et privileges (T1136.001, T1548.003) ---
 -w /etc/passwd -p wa -k passwd
 -w /etc/shadow -p wa -k shadow
 -w /etc/sudoers -p wa -k sudoers
 -w /etc/sudoers.d -p wa -k sudoers
 
-## --- T1070.002 : effacement de traces ---
+## --- Effacement de traces et sabotage du capteur (T1070.002, T1562.012) ---
 -w /var/log/audit -p wa -k audit_tampering
+-w /etc/audit -p wa -k audit_config
+-a always,exit -F path=/usr/sbin/auditctl -F perm=x -k audit_tools
