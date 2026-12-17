@@ -2,6 +2,12 @@
 # Met en evidence une session SSH ouverte depuis le poste Windows vers le
 # serveur Linux : un serveur bureautique n'a aucune raison de faire cela.
 # cidrmatch classe l'IP proprement, plutot qu'un like sur une chaine.
+# Source : journal sshd (sous Debian 13, programme "sshd-session", que le
+# terme de recherche sshd couvre). Preuve complementaire cote auditd :
+# type=USER_LOGIN res=success addr=192.168.2.30.
+# Summiting the Pyramid : 3A (journal applicatif de sshd)
+# Faux positifs attendus : administration legitime depuis ce poste
+# Reponse : verifier l'acces LSASS sur winserver2022-2 juste avant la session
 
 index=superinfra sourcetype=os_linux host="DEBIAN-13-CLI-2" sshd Accepted
 | rex field=_raw "Accepted (?<auth_method>\S+) for (?<user>\S+) from (?<src_ip>\S+) port (?<src_port>\d+)"

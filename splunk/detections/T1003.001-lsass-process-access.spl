@@ -1,19 +1,26 @@
-# T1003.001 - OS Credential Dumping: LSASS Memory
+# T1003.001 - OS Credential Dumping: LSASS Memory  (socle minimal Windows)
+# Capteur : Sysmon Event ID 10 (ProcessAccess), regle "EID10 LSASS access"
 # Summiting the Pyramid : 5K (core to technique, capteur noyau)
-# Faux positifs attendus : antivirus, supervision, Task Manager, sauvegarde
-# Reponse : isolement du poste, rotation des secrets, recherche de lateral movement
+# Faux positifs attendus : antivirus, EDR, supervision, sauvegarde
+# Reponse : isolement du poste, rotation des secrets, recherche de mouvement
+#           lateral (session SSH depuis ce poste vers DEBIAN-13-CLI-2)
 #
 # Note de methode : filtrer sur une LISTE de valeurs de GrantedAccess ferait
-# retomber la regle au niveau 2 (easily evaded values). Le test binaire sur
-# PROCESS_VM_READ (0x0010) rend la regle insensible au changement de masque.
+# retomber la regle au niveau 2 (valeurs faciles a changer). Le test binaire
+# sur PROCESS_VM_READ (0x0010), droit indispensable pour lire la memoire,
+# rend la regle insensible au masque exact demande par l'outil.
+#
+# Champs : EventID (JSON NXLog) ou EventCode (alias de l'app Windows fournie).
+# fillnull : un champ absent dans "by" ferait disparaitre l'evenement.
 
-index=superinfra sourcetype=os_windows EventCode=10 TargetImage="*\\lsass.exe"
+index=superinfra sourcetype=os_windows (EventID=10 OR EventCode=10) TargetImage="*\\lsass.exe"
 | eval ga = tonumber(replace(GrantedAccess, "0x", ""), 16)
-| where bit_and(ga, 16) > 0 OR bit_and(ga, 1040) > 0
-| search NOT SourceImage IN ("*\\MsMpEng.exe", "*\\wmiprvse.exe", "*\\taskmgr.exe", "*\\lsass.exe")
+| where bit_and(ga, 16) > 0
+| search NOT SourceImage IN ("*\\MsMpEng.exe", "*\\MpDefenderCoreService.exe", "*\\wmiprvse.exe", "*\\lsass.exe")
+| fillnull value="-" SourceUser
 | stats count, min(_time) AS firstTime, max(_time) AS lastTime,
         values(GrantedAccess) AS granted, values(CallTrace) AS call_trace
-        by host, SourceImage, SourceProcessId, TargetImage, User
+        by host, SourceImage, SourceProcessId, SourceUser, TargetImage
 | eval incident_name = "Acces a la memoire de LSASS"
 | eval incident_severity = "Critical"
 | eval rule_tags = "attack.credential_access,attack.t1003,attack.t1003.001"

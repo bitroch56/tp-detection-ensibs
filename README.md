@@ -30,11 +30,11 @@ Configuration du binôme 2 (Workzone 48) : laboratoire isolé en `192.168.2.0/24
 
 | Chemin | Rôle |
 | --- | --- |
-| `windows/sysmon/` | Overlay Sysmon : ProcessAccess sur LSASS, parents Office, TaskCache |
-| `windows/nxlog/` | NXLog : journaux Windows et Sysmon en JSON, RFC 5424 vers le collecteur |
-| `linux/auditd/` | Jeu de règles auditd mappé ATT&CK |
+| `windows/sysmon/` | Configuration Sysmon autonome : processus, LSASS, PowerShell chargé par Office, persistance |
+| `windows/nxlog/` | NXLog : Sysmon, PowerShell 4104 et Security ciblés, en JSON, RFC 5424 vers le collecteur |
+| `linux/auditd/` | Règles auditd mappées ATT&CK (DEBIAN-13-CLI-2 et collecteur) |
 | `linux/syslog-ng/` | Client Debian, serveur collecteur, sonde Suricata |
-| `linux/logrotate/` | Rotation des journaux centralisés |
+| `linux/logrotate/` | Rotation et archivage compressé + chiffré (GPG) des journaux centralisés |
 | `splunk/forwarder/` | `inputs.conf` et `outputs.conf` de l'Universal Forwarder |
 | `splunk/apps/` | Deux TA : enrichissement index-time, parsing EVE JSON |
 | `splunk/detections/` | Règles SPL, une par technique |
@@ -45,9 +45,10 @@ Configuration du binôme 2 (Workzone 48) : laboratoire isolé en `192.168.2.0/24
 
 ## Bases de configuration recommandées
 
-Les configurations de ce dépôt sont des **compléments** ciblés sur les TTP
-du TP, pas des configurations complètes. Elles se fusionnent avec une base
-publique reconnue, recommandée en cours :
+Les configurations Sysmon et auditd de ce dépôt sont **autonomes** et
+volontairement étroites : chaque règle répond à un comportement du rapport
+ou du socle minimal, pour une volumétrie défendable. Elles s'inspirent des
+bases publiques recommandées en cours, à citer et à comparer à l'oral :
 
 | Périmètre | Base | Usage |
 | --- | --- | --- |
@@ -55,9 +56,24 @@ publique reconnue, recommandée en cours :
 | Windows | [olafhartong/sysmon-modular](https://github.com/olafhartong/sysmon-modular) | Configuration Sysmon modulaire, règles mappées ATT&CK, assemblées à la carte |
 | Linux | [Neo23x0/auditd](https://github.com/neo23x0/auditd) | Jeu de règles auditd, compromis couverture / volumétrie |
 
-Ces bases excluent volontairement certains événements bruyants (ProcessAccess
-côté Sysmon notamment). Les overlays de `windows/sysmon/` et `linux/auditd/`
-réactivent explicitement ce dont les règles de détection ont besoin.
+Avantage d'une base publique : couverture large, maintenue, éprouvée.
+Inconvénients : volume élevé, exclusions qu'il faut savoir lire (ProcessAccess
+est désactivé par défaut chez SwiftOnSecurity, donc LSASS invisible), et
+aucune règle spécifique au rapport. Pour partir d'une base Sysmon, n'y ajouter
+que les blocs ProcessAccess, ImageLoad, FileCreate et RegistryEvent de
+`sysmonconfig-ensibs.xml` : un bloc ProcessCreate en mode `include` ferait
+basculer toute la création de processus en liste blanche.
+
+## Socle minimal : du comportement à la règle
+
+| Comportement (énoncé, Q3) | Capteur et événement | Règle de configuration | Règle SPL |
+| --- | --- | --- | --- |
+| PowerShell lancé par une application bureautique | Sysmon EID 1 (+ EID 7, PowerShell 4104) | `EID1 ProcessCreate`, `EID7 Office loads PowerShell` | `T1059.001-office-spawns-interpreter.spl` |
+| Accès à la mémoire de LSASS | Sysmon EID 10 | `EID10 LSASS access` | `T1003.001-lsass-process-access.spl` |
+| Ouverture de session SSH | auditd `USER_LOGIN` (natif, via PAM) + journal sshd | aucune règle nécessaire | `T1021.004-ssh-lateral-movement.spl` |
+| Fichier caché dans `/tmp/` | auditd `SYSCALL` + `PATH nametype=CREATE` | `-F dir=/tmp -F perm=wa -k tmp_write` | `T1564.001-hidden-file-tmp.spl` |
+| Exécution de tcpdump | auditd `SYSCALL` execve + socket AF_PACKET | `-k t1040_capture`, `-k t1040_afpacket` | `T1040-network-capture-afpacket.spl` |
+| Code fonction Modbus 0x5A | Suricata, alerte EVE | `sid:9000001` dans `local.rules` | dashboard `detection-ot-modbus.xml` |
 
 ## Règles de détection
 
@@ -69,7 +85,7 @@ A (applicatif), U (mode utilisateur) ou K (mode noyau).
 | Technique | Fichier | Niveau |
 | --- | --- | --- |
 | T1003.001 — LSASS Memory | `T1003.001-lsass-process-access.spl` | 5K |
-| T1040 — Network Sniffing | `T1040-network-capture-afpacket.spl` | 5K |
+| T1040 — Network Sniffing | `T1040-network-capture-afpacket.spl` | 5K (AF_PACKET), 3 (nom d'outil) |
 | T1059.001 — PowerShell via Office | `T1059.001-office-spawns-interpreter.spl` | 3U |
 | T1564.001 — Fichier caché | `T1564.001-hidden-file-tmp.spl` | 2K |
 | T1021.004 — SSH latéral | `T1021.004-ssh-lateral-movement.spl` | 3A |
@@ -85,9 +101,16 @@ Deux choix méthodologiques sont volontaires et documentés dans les fichiers :
 
 ## Notes
 
-- La configuration auditd journalise **toutes** les écritures dans `/tmp` ;
-  c'est la requête SPL qui isole les fichiers cachés. Le capteur assure la
-  visibilité, le SIEM assure la détection.
+- La configuration auditd journalise **toutes** les créations dans `/tmp`
+  par un utilisateur connecté ; c'est la requête SPL qui isole les fichiers
+  cachés. Le capteur assure la visibilité, le SIEM assure la détection.
+- Dans auditd, la **première** règle qui correspond à un appel système
+  donne sa clé : les règles spécifiques (tcpdump) précèdent la règle
+  générique sur `execve`.
+- Le collecteur route par **adresse IP source** (`netmask`), et NXLog force
+  le nom d'hôte en minuscules : les répertoires `/syslog/<hôte>/` restent
+  alignés avec `inputs.conf`, sensible à la casse. Vérifier `hostname` sur
+  chaque machine Linux en début de séance.
 - `props.conf` et `transforms.conf` vont sur l'instance Splunk, pas sur
   l'Universal Forwarder, qui ne parse rien.
 - Côté NXLog, `OutputType Syslog_TLS` n'active pas de chiffrement : elle

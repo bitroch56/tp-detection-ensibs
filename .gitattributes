@@ -1,0 +1,5 @@
+# Fichiers deployes sur Linux : fins de ligne LF obligatoires.
+# Un \r en fin de ligne casse auditctl, syslog-ng et les scripts shell
+# copies depuis une copie de travail Windows.
+* text=auto eol=lf
+*.pdf binary
