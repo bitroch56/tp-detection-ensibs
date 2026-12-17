@@ -99,6 +99,8 @@
         <TargetFilename condition="end with">.bat</TargetFilename>
         <TargetFilename condition="end with">.vbs</TargetFilename>
         <TargetFilename condition="end with">.hta</TargetFilename>
+        <!-- Dump memoire LSASS ecrit sur disque (T1003.001, DC0039 File Creation) -->
+        <TargetFilename condition="end with">.dmp</TargetFilename>
       </FileCreate>
     </RuleGroup>
 
@@ -114,6 +116,8 @@
         <TargetObject condition="end with">\ImagePath</TargetObject>
         <TargetObject condition="contains">\Winlogon\Userinit</TargetObject>
         <TargetObject condition="contains">\Winlogon\Shell</TargetObject>
+        <!-- Reactivation de WDigest : mots de passe en clair dans LSASS (T1003.001, DC0063) -->
+        <TargetObject condition="contains">\SecurityProviders\WDigest\UseLogonCredential</TargetObject>
       </RegistryEvent>
     </RuleGroup>
 

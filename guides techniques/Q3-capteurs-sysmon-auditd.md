@@ -51,8 +51,8 @@ Ne **pas** mettre `-e 2` (règles verrouillées jusqu'au reboot) pendant le TP :
 | `EID3 NetworkConnect` | ssh.exe, PowerShell, ports 22 et 502 | SSH vers la Debian (T1021.004), Windows qui parle Modbus |
 | `EID7 Office loads PowerShell` | PowerShell chargé **dans** Word/Excel | macro qui fait du PowerShell sans lancer powershell.exe |
 | `EID10 LSASS access` | tout accès à lsass.exe, sauf le masque `0x1000` (bruit) | vol d'identifiants (T1003.001) |
-| `EID11 FileCreate` | pièces jointes, Startup, scripts `.ps1 .bat .vbs .hta` | document piégé, persistance |
-| `EID12-14 Persistence` | clés Run, tâches planifiées, services | persistance (T1547.001, T1053.005, T1543.003) |
+| `EID11 FileCreate` | pièces jointes, Startup, scripts `.ps1 .bat .vbs .hta`, dumps `.dmp` | document piégé, persistance, dump LSASS |
+| `EID12-14 Persistence` | clés Run, tâches planifiées, services, WDigest | persistance (T1547.001, T1053.005, T1543.003), mots de passe en clair (T1003.001) |
 | DNS, Pipe, FileDelete… | **désactivés** | volumétrie |
 
 **auditd**
@@ -128,8 +128,8 @@ Version courte ; pour chaque technique, citer la *Detection Strategy* (DETxxxx) 
 | | Module Load | Sysmon 7 | `EID7 Office loads PowerShell` | C |
 | | Command Execution | PowerShell 4104 | ScriptBlockLogging | C |
 | T1003.001 LSASS (DET0363) | Process Access | Sysmon 10 | `EID10 LSASS access` | C |
-| | File Creation (`.dmp`) | Sysmon 11 | **absent** de `EID11` | **P** |
-| | Registry (WDigest) | Sysmon 13 | **absent** de `EID12-14` | **P** |
+| | File Creation (`.dmp`) | Sysmon 11 | `EID11 FileCreate` (`.dmp`) | C |
+| | Registry (WDigest) | Sysmon 13 | `EID12-14 Persistence` (`UseLogonCredential`) | C |
 | T1021.004 SSH (DET0596) | Logon Session Creation | auditd `USER_LOGIN` | natif | C |
 | | Network Traffic Flow | Sysmon 3 côté Windows, Suricata | `EID3` | P |
 | T1564.001 Fichier caché (DET0032) | File Creation | auditd `PATH nametype=CREATE` | `tmp_write` | C (sous /tmp) |
@@ -137,10 +137,10 @@ Version courte ; pour chaque technique, citer la *Detection Strategy* (DETxxxx) 
 | | Command Execution | auditd `socket a0=17` | `t1040_afpacket` | C |
 | | Mode promiscuité | auditd `ANOM_PROMISCUOUS` | natif | C |
 
-Les deux trous LSASS se bouchent en ajoutant à `sysmonconfig-ensibs.xml` :
-`<TargetFilename condition="end with">.dmp</TargetFilename>` dans `EID11 FileCreate` et
-`<TargetObject condition="contains">\SecurityProviders\WDigest\UseLogonCredential</TargetObject>`
-dans `EID12-14 Persistence`. Ces deux lignes sont déjà sur la branche `binome-2`, pas encore sur `main`.
+Le mapping avait révélé deux trous sur LSASS, bouchés dans `sysmonconfig-ensibs.xml` :
+le fichier `.dmp` écrit par un dump (ajouté à `EID11 FileCreate`) et la réactivation de
+WDigest, qui garde les mots de passe en clair en mémoire (clé `UseLogonCredential`, ajoutée
+à `EID12-14 Persistence`). Bon exemple à l'oral : **le mapping ATT&CK a servi à corriger la config**.
 
 ## Volumétrie (pour la Q3 bis)
 
