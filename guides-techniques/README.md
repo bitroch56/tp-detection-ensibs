@@ -33,6 +33,7 @@ et l'heure : `timedatectl` / `w32tm /query /status`.
 - [Q10-ot-modbus-suricata](Q10-ot-modbus-suricata.md)
 - [Q2bis-Q3bis-reponses-orales](Q2bis-Q3bis-reponses-orales.md)
 - [Conclusion-etat-de-la-detection](Conclusion-etat-de-la-detection.md)
+- [Configs-globales](Configs-globales.md)
 
 ## Pièges qui coûtent une heure
 
