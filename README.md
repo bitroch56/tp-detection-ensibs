@@ -43,6 +43,22 @@ Configuration du binôme 2 (Workzone 48) : laboratoire isolé en `192.168.2.0/24
 | `ot/modbus_client.py` | Client Modbus/TCP : trafic légitime puis trame UMAS 0x5A |
 | `ot/suricata/` | Règle Suricata ciblant le code fonction 0x5A |
 
+## Bases de configuration recommandées
+
+Les configurations de ce dépôt sont des **compléments** ciblés sur les TTP
+du TP, pas des configurations complètes. Elles se fusionnent avec une base
+publique reconnue, recommandée en cours :
+
+| Périmètre | Base | Usage |
+| --- | --- | --- |
+| Windows | [SwiftOnSecurity/sysmon-config](https://github.com/swiftonsecurity/sysmon-config) | Configuration Sysmon monolithique, commentée, bon point de départ |
+| Windows | [olafhartong/sysmon-modular](https://github.com/olafhartong/sysmon-modular) | Configuration Sysmon modulaire, règles mappées ATT&CK, assemblées à la carte |
+| Linux | [Neo23x0/auditd](https://github.com/neo23x0/auditd) | Jeu de règles auditd, compromis couverture / volumétrie |
+
+Ces bases excluent volontairement certains événements bruyants (ProcessAccess
+côté Sysmon notamment). Les overlays de `windows/sysmon/` et `linux/auditd/`
+réactivent explicitement ce dont les règles de détection ont besoin.
+
 ## Règles de détection
 
 Chaque règle porte son niveau sur l'échelle
