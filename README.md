@@ -30,9 +30,9 @@ Configuration du binôme 2 (Workzone 48) : laboratoire isolé en `192.168.2.0/24
 
 | Chemin | Rôle |
 | --- | --- |
-| `windows/sysmon/` | Configuration Sysmon autonome : processus, LSASS, PowerShell chargé par Office, persistance |
-| `windows/nxlog/` | NXLog : Sysmon, PowerShell 4104 et Security ciblés, en JSON, RFC 5424 vers le collecteur |
-| `linux/auditd/` | Règles auditd mappées ATT&CK (DEBIAN-13-CLI-2 et collecteur) |
+| `windows/sysmon/` | Configuration Sysmon ciblée (`sysmonconfig-ensibs.xml`) et globale (`sysmonconfig-global.xml`) |
+| `windows/nxlog/` | NXLog en JSON, RFC 5424 vers le collecteur : canaux ciblés (`nxlog.conf`) ou élargis (`nxlog-global.conf`) |
+| `linux/auditd/` | Règles auditd mappées ATT&CK, ciblées (`custom.rules`) ou globales (`global.rules`) |
 | `linux/syslog-ng/` | Client Debian, serveur collecteur, sonde Suricata |
 | `linux/logrotate/` | Rotation et archivage compressé + chiffré (GPG) des journaux centralisés |
 | `splunk/forwarder/` | `inputs.conf` et `outputs.conf` de l'Universal Forwarder |
@@ -41,7 +41,7 @@ Configuration du binôme 2 (Workzone 48) : laboratoire isolé en `192.168.2.0/24
 | `splunk/sigma/` | Version Sigma de la règle LSASS |
 | `splunk/dashboards/` | Dashboards Simple XML : supervision SSH, détection OT |
 | `ot/modbus_client.py` | Client Modbus/TCP : trafic légitime puis trame UMAS 0x5A |
-| `ot/suricata/` | Règle Suricata ciblant le code fonction 0x5A |
+| `ot/suricata/` | Règle Suricata 0x5A (`local.rules`) et règles OT complémentaires (`global.rules`) |
 
 ## Bases de configuration recommandées
 

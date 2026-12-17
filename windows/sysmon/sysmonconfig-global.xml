@@ -1,0 +1,352 @@
+<!--
+  Configuration Sysmon GLOBALE - TP detection ENSIBS
+  Cible : winserver2022-2 (192.168.2.30), Sysmon 15.x (schema 4.90)
+
+  Variante "couverture large" de sysmonconfig-ensibs.xml, dans l'esprit des
+  bases publiques (SwiftOnSecurity/sysmon-config, olafhartong/sysmon-modular) :
+  on journalise les familles de techniques ATT&CK courantes sous Windows, pas
+  seulement celles du rapport APT-H2G2. Contrepartie : volume plus eleve
+  (Q3 bis), a mesurer avant de choisir entre les deux fichiers.
+
+  Compatibilite : les noms de groupes du socle minimal sont identiques a ceux
+  de sysmonconfig-ensibs.xml (EID1 ProcessCreate, EID7 Office loads
+  PowerShell, EID10 LSASS access...). Les regles Splunk fonctionnent sans
+  changement avec l'un ou l'autre fichier.
+
+  Rappels de syntaxe :
+    - un groupe "include" ne garde QUE ce qui correspond ;
+    - un groupe "exclude" garde TOUT sauf ce qui correspond, et l'emporte
+      sur un include pour le meme type d'evenement ;
+    - <Rule groupRelation="and"> = toutes les conditions a la fois.
+
+  Installation / bascule (PowerShell administrateur) :
+    .\Sysmon64.exe -accepteula -i sysmonconfig-global.xml   # premiere installation
+    .\Sysmon64.exe -c sysmonconfig-global.xml               # remplacer la config active
+    .\Sysmon64.exe -c                                       # verifier
+-->
+<Sysmon schemaversion="4.90">
+  <HashAlgorithms>sha256,imphash</HashAlgorithms>
+  <CheckRevocation>False</CheckRevocation>
+  <EventFiltering>
+
+    <!-- ===================================================================
+         EID 1 - ProcessCreate : TOUT (exclude vide).
+         Socle de toute detection Windows : execution (T1059), decouverte
+         (T1082, T1016, T1033...), LOLBins (T1218), filiation Office.
+         =================================================================== -->
+    <RuleGroup name="EID1 ProcessCreate" groupRelation="or">
+      <ProcessCreate onmatch="exclude">
+      </ProcessCreate>
+    </RuleGroup>
+
+    <!-- EID 5 - ProcessTerminate : uniquement pour les binaires lances depuis
+         des repertoires inscriptibles par l'utilisateur (duree de vie d'un
+         implant, outils jetables). -->
+    <RuleGroup name="EID5 ProcessTerminate" groupRelation="or">
+      <ProcessTerminate onmatch="include">
+        <Image condition="begin with">C:\Users\</Image>
+        <Image condition="begin with">C:\ProgramData\</Image>
+        <Image condition="begin with">C:\Windows\Temp\</Image>
+      </ProcessTerminate>
+    </RuleGroup>
+
+    <!-- ===================================================================
+         EID 3 - NetworkConnect : interpreteurs, LOLBins, outils d'acces
+         distant, binaires dans des repertoires utilisateur, ports sensibles.
+         T1071 (C2), T1105 (telechargement), T1021 (acces distant), T1048.
+         =================================================================== -->
+    <RuleGroup name="EID3 NetworkConnect" groupRelation="or">
+      <NetworkConnect onmatch="include">
+        <!-- Interpreteurs et LOLBins -->
+        <Image condition="end with">\powershell.exe</Image>
+        <Image condition="end with">\powershell_ise.exe</Image>
+        <Image condition="end with">\pwsh.exe</Image>
+        <Image condition="end with">\cmd.exe</Image>
+        <Image condition="end with">\wscript.exe</Image>
+        <Image condition="end with">\cscript.exe</Image>
+        <Image condition="end with">\mshta.exe</Image>
+        <Image condition="end with">\rundll32.exe</Image>
+        <Image condition="end with">\regsvr32.exe</Image>
+        <Image condition="end with">\certutil.exe</Image>
+        <Image condition="end with">\bitsadmin.exe</Image>
+        <Image condition="end with">\msbuild.exe</Image>
+        <Image condition="end with">\installutil.exe</Image>
+        <Image condition="end with">\msiexec.exe</Image>
+        <Image condition="end with">\wmic.exe</Image>
+        <Image condition="end with">\curl.exe</Image>
+        <Image condition="end with">\notepad.exe</Image>
+        <!-- Bureautique qui se connecte (telechargement de charge, T1204.002) -->
+        <Image condition="end with">\winword.exe</Image>
+        <Image condition="end with">\excel.exe</Image>
+        <Image condition="end with">\powerpnt.exe</Image>
+        <!-- Acces distant / mouvement lateral -->
+        <Image condition="end with">\ssh.exe</Image>
+        <Image condition="end with">\scp.exe</Image>
+        <Image condition="end with">\sftp.exe</Image>
+        <Image condition="end with">\mstsc.exe</Image>
+        <Image condition="end with">\psexec.exe</Image>
+        <Image condition="end with">\psexec64.exe</Image>
+        <Image condition="end with">\nc.exe</Image>
+        <Image condition="end with">\ncat.exe</Image>
+        <Image condition="end with">\plink.exe</Image>
+        <!-- Binaires executes depuis un repertoire utilisateur -->
+        <Image condition="begin with">C:\Users\</Image>
+        <Image condition="begin with">C:\ProgramData\</Image>
+        <Image condition="begin with">C:\Windows\Temp\</Image>
+        <!-- Ports sensibles, quel que soit le processus -->
+        <DestinationPort condition="is">22</DestinationPort>
+        <DestinationPort condition="is">23</DestinationPort>
+        <DestinationPort condition="is">502</DestinationPort>
+        <DestinationPort condition="is">3389</DestinationPort>
+        <DestinationPort condition="is">4444</DestinationPort>
+        <DestinationPort condition="is">5985</DestinationPort>
+        <DestinationPort condition="is">5986</DestinationPort>
+      </NetworkConnect>
+    </RuleGroup>
+
+    <!-- ===================================================================
+         EID 7 - ImageLoad : cible precise, le type est tres bavard.
+         =================================================================== -->
+    <RuleGroup name="EID7 Office loads PowerShell" groupRelation="and">
+      <ImageLoad onmatch="include">
+        <Image condition="contains any">\winword.exe;\excel.exe;\powerpnt.exe;\outlook.exe</Image>
+        <ImageLoaded condition="contains any">System.Management.Automation;\clr.dll;\amsi.dll</ImageLoaded>
+      </ImageLoad>
+    </RuleGroup>
+    <RuleGroup name="EID7 Suspicious ImageLoad" groupRelation="or">
+      <ImageLoad onmatch="include">
+        <!-- PowerShell sans powershell.exe (unmanaged PowerShell, T1059.001) -->
+        <Rule name="Unmanaged PowerShell" groupRelation="and">
+          <ImageLoaded condition="contains">System.Management.Automation</ImageLoaded>
+          <Image condition="excludes all">\powershell.exe;\powershell_ise.exe;\pwsh.exe</Image>
+        </Rule>
+        <!-- Dump LSASS par comsvcs.dll (T1003.001) -->
+        <Rule name="comsvcs via rundll32" groupRelation="and">
+          <Image condition="end with">\rundll32.exe</Image>
+          <ImageLoaded condition="end with">\comsvcs.dll</ImageLoaded>
+        </Rule>
+        <!-- DLL chargee depuis un repertoire utilisateur (sideloading, T1574.002) -->
+        <ImageLoaded condition="begin with">C:\Users\</ImageLoaded>
+        <ImageLoaded condition="begin with">C:\ProgramData\</ImageLoaded>
+        <ImageLoaded condition="begin with">C:\Windows\Temp\</ImageLoaded>
+      </ImageLoad>
+    </RuleGroup>
+
+    <!-- EID 8 - CreateRemoteThread : tout (injection, T1055). Volume faible. -->
+    <RuleGroup name="EID8 CreateRemoteThread" groupRelation="or">
+      <CreateRemoteThread onmatch="exclude">
+      </CreateRemoteThread>
+    </RuleGroup>
+
+    <!-- EID 9 - RawAccessRead : tout (copie de NTDS.dit / SAM en lecture
+         brute du disque, T1006). Volume quasi nul. -->
+    <RuleGroup name="EID9 RawAccessRead" groupRelation="or">
+      <RawAccessRead onmatch="exclude">
+      </RawAccessRead>
+    </RuleGroup>
+
+    <!-- ===================================================================
+         EID 10 - ProcessAccess : LSASS (socle) + code injecte (CallTrace
+         contenant UNKNOWN = memoire non adossee a un module, T1055).
+         Le masque 0x1000 (aucun droit de lecture) est exclu partout.
+         =================================================================== -->
+    <RuleGroup name="EID10 LSASS access" groupRelation="or">
+      <ProcessAccess onmatch="include">
+        <TargetImage condition="is">C:\Windows\system32\lsass.exe</TargetImage>
+      </ProcessAccess>
+    </RuleGroup>
+    <RuleGroup name="EID10 Injected code" groupRelation="or">
+      <ProcessAccess onmatch="include">
+        <CallTrace condition="contains">UNKNOWN</CallTrace>
+      </ProcessAccess>
+    </RuleGroup>
+    <RuleGroup name="EID10 LSASS noise" groupRelation="or">
+      <ProcessAccess onmatch="exclude">
+        <GrantedAccess condition="is">0x1000</GrantedAccess>
+      </ProcessAccess>
+    </RuleGroup>
+
+    <!-- ===================================================================
+         EID 11 - FileCreate : livraison, depot d'outils, persistance,
+         vol d'identifiants.
+         =================================================================== -->
+    <RuleGroup name="EID11 FileCreate" groupRelation="or">
+      <FileCreate onmatch="include">
+        <!-- Livraison (T1566.001, T1204.002) -->
+        <TargetFilename condition="contains">\Content.Outlook\</TargetFilename>
+        <TargetFilename condition="contains">\INetCache\</TargetFilename>
+        <TargetFilename condition="contains">\Downloads\</TargetFilename>
+        <!-- Persistance (T1547.001, T1053.005) -->
+        <TargetFilename condition="contains">\Start Menu\Programs\Startup\</TargetFilename>
+        <TargetFilename condition="begin with">C:\Windows\System32\Tasks\</TargetFilename>
+        <TargetFilename condition="begin with">C:\Windows\SysWOW64\Tasks\</TargetFilename>
+        <TargetFilename condition="begin with">C:\Windows\System32\drivers\</TargetFilename>
+        <!-- Scripts et executables deposes (T1105) -->
+        <TargetFilename condition="end with">.ps1</TargetFilename>
+        <TargetFilename condition="end with">.psm1</TargetFilename>
+        <TargetFilename condition="end with">.bat</TargetFilename>
+        <TargetFilename condition="end with">.cmd</TargetFilename>
+        <TargetFilename condition="end with">.vbs</TargetFilename>
+        <TargetFilename condition="end with">.vbe</TargetFilename>
+        <TargetFilename condition="end with">.js</TargetFilename>
+        <TargetFilename condition="end with">.jse</TargetFilename>
+        <TargetFilename condition="end with">.wsf</TargetFilename>
+        <TargetFilename condition="end with">.hta</TargetFilename>
+        <TargetFilename condition="end with">.lnk</TargetFilename>
+        <TargetFilename condition="end with">.scr</TargetFilename>
+        <TargetFilename condition="end with">.iso</TargetFilename>
+        <TargetFilename condition="end with">.img</TargetFilename>
+        <TargetFilename condition="end with">.vhd</TargetFilename>
+        <TargetFilename condition="end with">.vhdx</TargetFilename>
+        <TargetFilename condition="end with">.docm</TargetFilename>
+        <TargetFilename condition="end with">.xlsm</TargetFilename>
+        <TargetFilename condition="end with">.xll</TargetFilename>
+        <TargetFilename condition="end with">.one</TargetFilename>
+        <Rule name="Executable in Temp" groupRelation="and">
+          <TargetFilename condition="contains any">\AppData\Local\Temp\;C:\Windows\Temp\;C:\Users\Public\;C:\ProgramData\</TargetFilename>
+          <TargetFilename condition="contains any">.exe;.dll;.sys</TargetFilename>
+        </Rule>
+        <!-- Vol d'identifiants : dumps, tickets Kerberos, bases de comptes (T1003, T1558) -->
+        <TargetFilename condition="end with">.dmp</TargetFilename>
+        <TargetFilename condition="end with">.kirbi</TargetFilename>
+        <TargetFilename condition="end with">\ntds.dit</TargetFilename>
+        <TargetFilename condition="contains">\config\SAM</TargetFilename>
+      </FileCreate>
+    </RuleGroup>
+
+    <!-- EID 2 - FileCreateTime : horodatage falsifie par un binaire lance
+         depuis un repertoire utilisateur (timestomping, T1070.006). -->
+    <RuleGroup name="EID2 FileCreateTime" groupRelation="or">
+      <FileCreateTime onmatch="include">
+        <Image condition="begin with">C:\Users\</Image>
+        <Image condition="begin with">C:\ProgramData\</Image>
+        <Image condition="begin with">C:\Windows\Temp\</Image>
+      </FileCreateTime>
+    </RuleGroup>
+
+    <!-- EID 15 - FileCreateStreamHash : Zone.Identifier (Mark of the Web)
+         des fichiers telecharges ou recus en piece jointe, avec hash. -->
+    <RuleGroup name="EID15 Downloaded file" groupRelation="or">
+      <FileCreateStreamHash onmatch="include">
+        <TargetFilename condition="contains">\Downloads\</TargetFilename>
+        <TargetFilename condition="contains">\Content.Outlook\</TargetFilename>
+        <TargetFilename condition="contains">\INetCache\</TargetFilename>
+      </FileCreateStreamHash>
+    </RuleGroup>
+
+    <!-- EID 26 - FileDeleteDetected : suppression de scripts et binaires
+         (nettoyage des traces, T1070.004), sans archivage du fichier. -->
+    <RuleGroup name="EID26 FileDelete" groupRelation="or">
+      <FileDeleteDetected onmatch="include">
+        <TargetFilename condition="end with">.exe</TargetFilename>
+        <TargetFilename condition="end with">.dll</TargetFilename>
+        <TargetFilename condition="end with">.ps1</TargetFilename>
+        <TargetFilename condition="end with">.bat</TargetFilename>
+        <TargetFilename condition="end with">.vbs</TargetFilename>
+        <TargetFilename condition="end with">.hta</TargetFilename>
+        <TargetFilename condition="end with">.dmp</TargetFilename>
+      </FileDeleteDetected>
+    </RuleGroup>
+
+    <!-- ===================================================================
+         EID 12/13/14 - Registre : persistance, affaiblissement des defenses,
+         vol d'identifiants.
+         =================================================================== -->
+    <RuleGroup name="EID12-14 Persistence" groupRelation="or">
+      <RegistryEvent onmatch="include">
+        <!-- Run keys et Winlogon (T1547.001, T1547.004) -->
+        <TargetObject condition="contains">\CurrentVersion\Run</TargetObject>
+        <TargetObject condition="contains">\Policies\Explorer\Run</TargetObject>
+        <TargetObject condition="contains">\Winlogon\Userinit</TargetObject>
+        <TargetObject condition="contains">\Winlogon\Shell</TargetObject>
+        <TargetObject condition="contains">\Winlogon\Notify</TargetObject>
+        <!-- Taches planifiees et services (T1053.005, T1543.003) -->
+        <TargetObject condition="contains">\CurrentVersion\Schedule\TaskCache\Tree</TargetObject>
+        <TargetObject condition="contains">\CurrentVersion\Schedule\TaskCache\Tasks</TargetObject>
+        <TargetObject condition="end with">\ImagePath</TargetObject>
+        <TargetObject condition="end with">\ServiceDll</TargetObject>
+        <!-- Detournement d'execution (T1546.012, T1546.010) -->
+        <TargetObject condition="contains">\Image File Execution Options\</TargetObject>
+        <TargetObject condition="contains">\SilentProcessExit\</TargetObject>
+        <TargetObject condition="end with">\AppInit_DLLs</TargetObject>
+        <!-- Fournisseurs LSA et WDigest (T1547.005, T1003.001) -->
+        <TargetObject condition="end with">\Control\Lsa\Security Packages</TargetObject>
+        <TargetObject condition="end with">\Control\Lsa\Authentication Packages</TargetObject>
+        <TargetObject condition="end with">\Control\Lsa\Notification Packages</TargetObject>
+        <TargetObject condition="end with">\Control\Lsa\RunAsPPL</TargetObject>
+        <TargetObject condition="contains">\SecurityProviders\WDigest\UseLogonCredential</TargetObject>
+      </RegistryEvent>
+    </RuleGroup>
+    <RuleGroup name="EID12-14 Defense evasion" groupRelation="or">
+      <RegistryEvent onmatch="include">
+        <!-- Defender (T1562.001) -->
+        <TargetObject condition="contains">\Windows Defender\Exclusions\</TargetObject>
+        <TargetObject condition="end with">\DisableAntiSpyware</TargetObject>
+        <TargetObject condition="end with">\DisableRealtimeMonitoring</TargetObject>
+        <!-- Journalisation PowerShell et capteurs (T1562.002, T1562.006) -->
+        <TargetObject condition="contains">\PowerShell\ScriptBlockLogging</TargetObject>
+        <TargetObject condition="contains">\Services\SysmonDrv\</TargetObject>
+        <TargetObject condition="contains">\Services\EventLog\</TargetObject>
+        <!-- Macros Office (T1137, T1204.002) -->
+        <TargetObject condition="end with">\VBAWarnings</TargetObject>
+        <TargetObject condition="end with">\AccessVBOM</TargetObject>
+        <TargetObject condition="contains">\Security\Trusted Documents\TrustRecords</TargetObject>
+        <!-- Acces distant (T1021.001) -->
+        <TargetObject condition="end with">\Terminal Server\fDenyTSConnections</TargetObject>
+      </RegistryEvent>
+    </RuleGroup>
+
+    <!-- EID 17/18 - PipeEvent : noms de tubes connus d'outils offensifs
+         (PsExec et clones, frameworks C2 par defaut, outils de dump). -->
+    <RuleGroup name="EID17-18 Suspicious pipes" groupRelation="or">
+      <PipeEvent onmatch="include">
+        <PipeName condition="contains any">\psexesvc;\paexec;\remcom;\csexec;\msagent_;\postex_;\status_;\MSSE-;\lsadump;\cachedump;\wceservicepipe</PipeName>
+      </PipeEvent>
+    </RuleGroup>
+
+    <!-- EID 19/20/21 - WMI : tout (persistance par abonnement WMI, T1546.003). -->
+    <RuleGroup name="EID19-21 WMI" groupRelation="or">
+      <WmiEvent onmatch="exclude">
+      </WmiEvent>
+    </RuleGroup>
+
+    <!-- EID 22 - DnsQuery : tout, sauf les domaines Microsoft bruyants.
+         Resolution de C2 et d'infrastructure d'exfiltration (T1071.004). -->
+    <RuleGroup name="EID22 DnsQuery" groupRelation="or">
+      <DnsQuery onmatch="exclude">
+        <QueryName condition="end with">.microsoft.com</QueryName>
+        <QueryName condition="end with">.windowsupdate.com</QueryName>
+        <QueryName condition="end with">.windows.com</QueryName>
+        <QueryName condition="end with">.msftncsi.com</QueryName>
+        <QueryName condition="end with">.msedge.net</QueryName>
+        <QueryName condition="end with">.azureedge.net</QueryName>
+        <QueryName condition="end with">.digicert.com</QueryName>
+        <QueryName condition="is">wpad</QueryName>
+      </DnsQuery>
+    </RuleGroup>
+
+    <!-- EID 6 - DriverLoad : tout sauf les pilotes signes par Microsoft
+         avec une signature valide (pilote malveillant, BYOVD, T1068). -->
+    <RuleGroup name="EID6 DriverLoad" groupRelation="or">
+      <DriverLoad onmatch="exclude">
+        <Rule name="Signed Microsoft driver" groupRelation="and">
+          <Signature condition="contains">Microsoft</Signature>
+          <SignatureStatus condition="is">Valid</SignatureStatus>
+        </Rule>
+      </DriverLoad>
+    </RuleGroup>
+
+    <!-- EID 25 - ProcessTampering : tout (process hollowing, T1055.012). -->
+    <RuleGroup name="EID25 ProcessTampering" groupRelation="or">
+      <ProcessTampering onmatch="exclude">
+      </ProcessTampering>
+    </RuleGroup>
+
+    <!-- Desactives : FileDelete (EID 23) archive chaque fichier supprime
+         (disque), ClipboardChange (EID 24) capture le presse-papiers
+         (donnees sensibles). -->
+    <RuleGroup name="" groupRelation="or"><FileDelete onmatch="include"/></RuleGroup>
+    <RuleGroup name="" groupRelation="or"><ClipboardChange onmatch="include"/></RuleGroup>
+
+  </EventFiltering>
+</Sysmon>
